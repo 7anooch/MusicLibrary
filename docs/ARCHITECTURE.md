@@ -102,11 +102,23 @@ flowchart TD
 
 `rym_functions.update_rym_genres` calls `create_genre_provider(...)` and fetches per album. Failures are logged; the pipeline continues. A future RYM replacement is a new `GenreProvider` subclass + factory tweak.
 
+## API clients (Phase 3)
+
+Flat client modules wrap the legacy `*_functions` modules and hold Config:
+
+| Module | Class |
+|--------|--------|
+| [`lastfm.py`](../lastfm.py) | `LastFmClient` |
+| [`spotify.py`](../spotify.py) | `SpotifyClient` (also owns `/me/playlists` writes) |
+| [`musicbrainz.py`](../musicbrainz.py) | `MusicBrainzClient` |
+
+The GUI playlist export uses `SpotifyClient`. The update pipeline still calls many legacy functions directly; Phase 4 will route those through an `UpdatePipeline` that uses these clients.
+
 ## Planned next phases
 
 1. ~~Config + Database~~
-2. ~~GenreProvider seam~~ **(this phase)**
-3. API client classes (`LastFmClient`, `SpotifyClient`, …)
+2. ~~GenreProvider seam~~
+3. ~~API client classes~~ **(this phase)**
 4. `LibraryStore` + light dataclasses + `UpdatePipeline`
 5. GUI injected with config/store (less globals)
 6. Requirements / README hygiene + parity checklist

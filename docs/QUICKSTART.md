@@ -61,7 +61,7 @@ Filter albums by genre, year, scrobbles, etc. Cover art loads from URLs stored i
 2. Use **Save to Spotify**
 3. Complete browser login / consent if prompted
 
-**Note:** Playlist creation/auth may succeed while the playlist stays empty if albums lack `spotify_uri` (many DBs only have `spotify_url`). That is a known data gap, separate from OAuth.
+**Note:** Playlist export uses `SpotifyClient` and falls back from `spotify_uri` to converting `spotify_url`, so albums with only a Spotify URL should populate tracks.
 
 ## Update the database
 

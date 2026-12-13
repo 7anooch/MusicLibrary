@@ -38,6 +38,9 @@ See [Quickstart](docs/QUICKSTART.md) for env vars (`MUSICLIBRARY_KEYS`, `MUSICLI
 config.py           # Config + get_config()
 database.py         # Database sqlite wrapper
 genres.py           # GenreProvider (ScraperAPI / rymscraper / null)
+lastfm.py           # LastFmClient
+spotify.py          # SpotifyClient
+musicbrainz.py      # MusicBrainzClient
 db_handler.py       # GUI-facing helper over Database
 main.py             # GUI
 musiclib.py         # CLI updates

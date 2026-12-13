@@ -209,15 +209,53 @@ Loads config, opens `Database(..., isolation_level=None)`, registers
 
 ---
 
-## Legacy modules (not yet class APIs)
+## `lastfm` / `spotify` / `musicbrainz` — API clients (Phase 3)
 
-These still export functions and module-level constants populated from `get_config()`:
+### `LastFmClient` ([`lastfm.py`](../lastfm.py))
+
+| Method | Wraps |
+|--------|--------|
+| `fetch_and_save_scrobbles(conn)` | First-time full history |
+| `fetch_scrobbles(conn, from_timestamp=…)` | Incremental update fetch |
+| `update_release_years(conn)` | Album years from Last.fm |
+| `update_cover_arts(conn)` / `update_artist_images(conn)` | Imagery |
+
+```python
+from lastfm import LastFmClient
+client = LastFmClient.from_config()
+# client.fetch_and_save_scrobbles(conn)
+```
+
+### `SpotifyClient` ([`spotify.py`](../spotify.py))
+
+| Method | Notes |
+|--------|--------|
+| `authorize()` | Interactive OAuth via legacy helper |
+| `save_saved_albums_to_db(conn)` | Library import |
+| `create_playlist(name, …)` | `POST /me/playlists` |
+| `add_playlist_items(playlist_id, uris)` | `POST /playlists/{id}/items` |
+| `get_album_tracks(album_id_or_uri)` | Track URIs for playlist fill |
+| `url_to_uri(url)` | Convert open.spotify.com album links |
+
+GUI playlist export constructs a client with a spotipy access token.
+
+### `MusicBrainzClient` ([`musicbrainz.py`](../musicbrainz.py))
+
+| Method | Notes |
+|--------|--------|
+| `update_album_mbids(conn)` / `update_release_info(conn)` | DB enrichment |
+| `get_cover_art_url` / `get_release_year` | Lookups |
+| `get_discogs_*` | Discogs helpers still used as fallback |
+
+## Legacy modules
+
+Still hold most pipeline SQL/HTTP details:
 
 - `functions.py` — orchestration (`main`, `update_databases`, `first_time_functions`, …)
 - `db_functions.py` — SQL helpers
 - `lastfm_functions.py`, `spotify_functions.py`, `musicbrainz_functions.py`, `rym_functions.py`
 
-When extending behavior, prefer calling through these modules until Phase 3–4 client/store classes exist. For settings and connections, always prefer `get_config()` / `Database`.
+Prefer clients for new call sites; prefer `get_config()` / `Database` for settings and connections.
 
 ---
 

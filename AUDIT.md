@@ -129,3 +129,7 @@ Introduced `config.Config` / `get_config()` and `database.Database`; entry point
 ## Phase 2 note (2026-12-12)
 
 Added `genres.GenreProvider` (`ScraperApiGenreProvider`, `RymscraperGenreProvider`, `NullGenreProvider`) and `create_genre_provider()`. `rym_functions.update_rym_genres` uses the factory; failures leave genres empty. Next: API client classes.
+
+## Phase 3 note (2026-12-12)
+
+Added `LastFmClient`, `SpotifyClient`, `MusicBrainzClient`. GUI playlist export uses `SpotifyClient` and derives album URIs from `spotify_url` when `spotify_uri` is missing. Pipeline still mostly calls `*_functions` directly until Phase 4.

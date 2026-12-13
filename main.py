@@ -6,9 +6,10 @@ from PyQt5.QtGui import QPixmap, QImageReader, QIcon, QResizeEvent, QWheelEvent,
 from PyQt5.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from db_handler import DatabaseHandler
 from config import get_config
+from spotify import SpotifyClient
 import db_handler, sqlite3, os, requests, shutil, datetime, json
-import spotipy
 from spotipy.oauth2 import SpotifyOAuth
+import spotipy
 from PyQt5.QtWidgets import QInputDialog
 
 
@@ -272,12 +273,17 @@ class MusicLibraryApp(QWidget):
         return response.status_code in (200, 201)
 
     def get_album_uris_from_current_album_list(self):
+        """Prefer spotify_uri; fall back to converting spotify_url."""
         album_uris = []
-
         for album in self.displayed_albums:
-            if album[4] is not None:
-                album_uris.append(album[4])
-
+            uri = album[4]
+            url = album[3]
+            if uri:
+                album_uris.append(uri)
+            elif url:
+                converted = SpotifyClient.url_to_uri(url)
+                if converted:
+                    album_uris.append(converted)
         return album_uris
 
 
@@ -492,33 +498,52 @@ class MusicLibraryApp(QWidget):
         if not ok or not playlist_name:
             return
 
-        # Create a Spotify API client with the appropriate credentials and scope
-        sp = spotipy.Spotify(auth_manager=SpotifyOAuth(client_id=SPOTIFY_CLIENT_ID,
-                                                        client_secret=SPOTIFY_CLIENT_SECRET,
-                                                        redirect_uri=SPOTIFY_REDIRECT_URI,
-                                                        scope="playlist-modify-public"))
-
-        # Create playlist via /me/playlists (user_playlist_create still hits removed /users/{id}/playlists).
-        playlist = sp._post(
-            "me/playlists",
-            payload={
-                "name": playlist_name,
-                "public": True,
-                "collaborative": False,
-                "description": "Playlist created by my Music Library App",
-            },
-        )
-
-        # Get the album URIs from the current list
         album_uris = self.get_album_uris_from_current_album_list()
+        if not album_uris:
+            print("No Spotify album URIs/URLs in the current list; nothing to add.")
+            return
 
-        # Add the album tracks to the playlist
+        # OAuth via spotipy (browser); playlist writes via SpotifyClient (/me/playlists).
+        sp = spotipy.Spotify(
+            auth_manager=SpotifyOAuth(
+                client_id=SPOTIFY_CLIENT_ID,
+                client_secret=SPOTIFY_CLIENT_SECRET,
+                redirect_uri=SPOTIFY_REDIRECT_URI,
+                scope="playlist-modify-public",
+            )
+        )
+        # as_dict=False avoids DeprecationWarning (dict return is going away).
+        token = sp.auth_manager.get_access_token(as_dict=False)
+        if isinstance(token, dict):
+            token = token.get("access_token")
+        if not token:
+            print("Failed to obtain Spotify access token.")
+            return
+        client = SpotifyClient.from_config(_cfg, access_token=token)
+
+        playlist = client.create_playlist(
+            playlist_name,
+            description="Playlist created by my Music Library App",
+        )
+        if not playlist:
+            print("Failed to create Spotify playlist.")
+            return
+
+        added = 0
         for album_uri in album_uris:
-            tracks = sp.album_tracks(album_uri)
-            track_uris = [track["uri"] for track in tracks["items"]]
-            sp.playlist_add_items(playlist["id"], track_uris)
+            track_uris = client.get_album_tracks(album_uri)
+            if not track_uris:
+                continue
+            # Spotify limits ~100 items per request
+            for i in range(0, len(track_uris), 100):
+                chunk = track_uris[i : i + 100]
+                if client.add_playlist_items(playlist["id"], chunk):
+                    added += len(chunk)
 
-        print(f"Playlist created: {playlist['name']} (ID: {playlist['id']})")
+        print(
+            f"Playlist created: {playlist['name']} (ID: {playlist['id']}); "
+            f"added {added} tracks from {len(album_uris)} albums."
+        )
 
 
 def main():
