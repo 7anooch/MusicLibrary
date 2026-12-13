@@ -148,51 +148,54 @@ Prefer `database.Database` in new code.
 
 ---
 
-## `genres` — genre providers (Phase 2)
+## `genres` — genre providers (Phase 2 + multi-source)
 
 **Module:** [`musiclibrary/genres.py`](../musiclibrary/genres.py)
+
+Album sources write separate columns (`genre_rym`, `genre_musicbrainz`, `genre_discogs`, `genre_lastfm`). Legacy `albums.genre` mirrors `genre_rym`. Spotify genres are artist-level only (`artists.genre_spotify`).
 
 ### `GenreProvider` (abstract)
 
 | Member | Description |
 |--------|-------------|
-| `name` | Short id for logs (`scraperapi`, `rymscraper`, `null`) |
+| `name` | Short id for logs |
 | `available() -> bool` | Whether the provider can run |
-| `fetch_genres(artist, album, *, urls=None) -> str \| None` | Comma-separated genres, or `None` |
+| `fetch_genres(artist, album, *, urls=None, mbid=None) -> str \| None` | Comma-separated genres, or `None` |
 | `close()` | Release resources (e.g. browser) |
-
-Supports context manager (`with provider: ...`).
 
 ### Implementations
 
 | Class | Notes |
 |-------|--------|
 | `NullGenreProvider` | `available()` is False; always returns `None` |
-| `ScraperApiGenreProvider(api_key)` | Uses ScraperAPI + RYM HTML selectors; needs `urls` |
-| `RymscraperGenreProvider()` | Optional dependency; search by artist/album name |
+| `ScraperApiGenreProvider(api_key)` | RYM via ScraperAPI; needs `urls` |
+| `RymscraperGenreProvider()` | Optional dependency; search by artist/album |
+| `MusicBrainzGenreProvider()` | Release/release-group genres (uses `mbid` when present) |
+| `DiscogsGenreProvider(token)` | Release `genre` + `style` |
+| `LastFmGenreProvider(api_key)` | Album top tags |
 
-### `create_genre_provider(config=None, *, prefer_scraperapi=None) -> GenreProvider`
+### Factories / fill helpers
 
-Factory used by the update pipeline:
-
-1. ScraperAPI if preferred/enabled and key present  
-2. Else rymscraper if importable  
-3. Else `NullGenreProvider`
+- `create_genre_provider(...)` — RYM provider (ScraperAPI → rymscraper → null)
+- `create_album_genre_provider(source, ...)` — provider for one album source key
+- `fill_album_genres(conn, source, ...)` — empty-only fill for one album column
+- `fill_spotify_artist_genres(conn, access_token)` — empty-only `artists.genre_spotify`
+- `update_configured_genres(conn, config, ...)` — runs `keys.json` `genres.fetch_albums` then Spotify artist fill
 
 ```python
-from musiclibrary.genres import create_genre_provider
+from musiclibrary.genres import create_genre_provider, create_album_genre_provider
 
 with create_genre_provider() as provider:
     print(provider.name, provider.available())
-    print(provider.fetch_genres("Radiohead", "OK Computer", urls=[
-        "https://rateyourmusic.com/release/album/radiohead/ok-computer/",
-    ]))
+
+lfm = create_album_genre_provider("lastfm")
+print(lfm.fetch_genres("Radiohead", "OK Computer"))
 ```
 
 ### Pipeline hook
 
-`musiclibrary.rym.update_rym_genres(conn, use_scraperapi=False, provider=None)`  
-builds a provider (unless one is injected) and updates rows with empty `genre`.
+`update_configured_genres` (from the update pipeline) fills configured album sources and Spotify artist genres.  
+`musiclibrary.rym.update_rym_genres` still fills empty `genre_rym` (+ mirrors `genre`).
 
 ---
 
@@ -218,8 +221,8 @@ Plain dataclasses. Use `Album.from_row(row, columns)`, `to_dict()`, and `Album.d
 
 | Method | Description |
 |--------|-------------|
-| `distinct_genres()` | Sorted unique genres from `albums.genre` |
-| `list_albums(AlbumFilter)` | Filtered album list as `Album` models |
+| `distinct_genres(source="rym")` | Sorted unique genres for a source (`rym` / `musicbrainz` / `discogs` / `lastfm` / `spotify`) |
+| `list_albums(AlbumFilter)` | Filtered album list as `Album` models; `AlbumFilter.genre_source` selects column or Spotify artist join |
 | `get_album(id)` / `list_artists()` / `tracks_for_album(...)` | Point reads |
 | `counts()` | Table row counts |
 
@@ -228,8 +231,10 @@ from musiclibrary.library import LibraryStore, AlbumFilter
 
 store = LibraryStore.from_config()
 print(store.counts())
-print(len(store.distinct_genres()))
-albums = store.list_albums(AlbumFilter(genres=["shoegaze"], saved_only=True))
+print(len(store.distinct_genres("rym")))
+albums = store.list_albums(
+    AlbumFilter(genres=["shoegaze"], genre_source="rym", saved_only=True)
+)
 print(albums[0].display_tuple() if albums else "none")
 store.close()
 ```

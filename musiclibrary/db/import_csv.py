@@ -27,6 +27,7 @@ def update_database_from_csv(conn):
                     SET
                         release_year = COALESCE(release_year, ?),
                         genre = COALESCE(genre, ?),
+                        genre_rym = COALESCE(genre_rym, ?),
                         release_type = COALESCE(release_type, ?),
                         cover_art_url = COALESCE(cover_art_url, ?),
                         spotify_url = COALESCE(spotify_url, ?),
@@ -35,7 +36,7 @@ def update_database_from_csv(conn):
                         release_length = COALESCE(release_length, ?),
                         spotify_id = COALESCE(spotify_id, ?)
                     WHERE album_name = ? AND artist_name = ?
-                """, (row['release_year'], row['genre'], row['release_type'], row['cover_art_url'], row['spotify_url'], row['mbid'], row['country'], row['release_length'], row['spotify_id'], row['album_name'], row['artist_name']))
+                """, (row['release_year'], row['genre'], row['genre'], row['release_type'], row['cover_art_url'], row['spotify_url'], row['mbid'], row['country'], row['release_length'], row['spotify_id'], row['album_name'], row['artist_name']))
             except sqlite3.Error as e:
                 print(f"An error occurred when updating row {idx}: {e}")
 
@@ -75,6 +76,9 @@ def download_latest_csv(url, filename):
         file.write(response.content)
 
 def update_database_from_github_csv(conn):
+    from musiclibrary.db.core import ensure_genre_columns
+
+    ensure_genre_columns(conn)
     # Hardcoded URLs of the album and artist data CSV files on GitHub
     albumdat_url = 'https://raw.githubusercontent.com/7anooch/MusicLibrary-data/main/album_data_20230909.csv'
     artistdat_url = 'https://raw.githubusercontent.com/7anooch/MusicLibrary-data/main/artist_data_20230909.csv'
@@ -105,6 +109,7 @@ def update_database_from_github_csv(conn):
                     SET
                         release_year = COALESCE(release_year, ?),
                         genre = COALESCE(genre, ?),
+                        genre_rym = COALESCE(genre_rym, ?),
                         release_type = COALESCE(release_type, ?),
                         cover_art_url = COALESCE(cover_art_url, ?),
                         spotify_url = COALESCE(spotify_url, ?),
@@ -113,7 +118,7 @@ def update_database_from_github_csv(conn):
                         release_length = COALESCE(release_length, ?),
                         spotify_id = COALESCE(spotify_id, ?)
                     WHERE album_name = ? AND artist_name = ?
-                """, (row['release_year'], row['genre'], row['release_type'], row['cover_art_url'], row['spotify_url'], row['mbid'], row['country'], row['release_length'], row['spotify_id'], row['album_name'], row['artist_name']))
+                """, (row['release_year'], row['genre'], row['genre'], row['release_type'], row['cover_art_url'], row['spotify_url'], row['mbid'], row['country'], row['release_length'], row['spotify_id'], row['album_name'], row['artist_name']))
 
                 if cursor.rowcount > 0:  # if an album was updated
                     album_counter += 1

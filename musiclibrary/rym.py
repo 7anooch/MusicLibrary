@@ -73,12 +73,15 @@ def update_rym_genres(conn, use_scraperapi=False, provider=None):
 
 
 def _update_rym_genres_inner(conn, use_scraperapi=False, provider=None):
+	from musiclibrary.db.core import ensure_genre_columns
+
+	ensure_genre_columns(conn)
 	cursor = conn.cursor()
 	skipped_albums_file = log_file("skipped_albums.txt")
 	skipped_albums = load_skipped_albums_list(skipped_albums_file)
 	cursor.execute(
 		"SELECT album_name, artist_name, release_type, album_id, num_tracks "
-		"FROM albums WHERE genre IS NULL OR genre = '' "
+		"FROM albums WHERE genre_rym IS NULL OR genre_rym = ''"
 	)
 	albums = cursor.fetchall()
 	if not albums:
@@ -130,8 +133,9 @@ def _update_rym_genres_inner(conn, use_scraperapi=False, provider=None):
 
 			if genres:
 				cursor.execute(
-					"UPDATE albums SET genre=? WHERE album_name=? AND artist_name=?",
-					(genres, album_name, artist_name),
+					"UPDATE albums SET genre_rym=?, genre=? "
+					"WHERE album_name=? AND artist_name=?",
+					(genres, genres, album_name, artist_name),
 				)
 				conn.commit()
 				print(f"Updated genres for {artist_name} - {album_name}: {genres}")

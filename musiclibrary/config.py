@@ -49,6 +49,15 @@ class Config:
     discogs_token: str = ""
     criteria_to_keep: Dict[str, Any] = field(default_factory=dict)
 
+    # Multi-source genres (album sources + optional Spotify artist fill)
+    genre_album_sources: list = field(
+        default_factory=lambda: ["rym", "musicbrainz", "discogs", "lastfm"]
+    )
+    genre_fetch_albums: list = field(
+        default_factory=lambda: ["musicbrainz", "discogs", "lastfm", "rym"]
+    )
+    genre_fetch_artist_spotify: bool = True
+
     @classmethod
     def load(cls, path: Optional[PathLike] = None) -> "Config":
         """
@@ -72,6 +81,7 @@ class Config:
         database = raw["database"]
         scraperapi = raw.get("scraperapi", {})
         discogs = raw.get("discogs", {})
+        genres = raw.get("genres", {})
 
         use_spotify = str(spotify.get("use", "no")).lower() == "yes"
         use_scraperapi = str(scraperapi.get("use", "no")).lower() == "yes"
@@ -80,6 +90,16 @@ class Config:
         redirect = _normalize_spotify_redirect(
             spotify.get("redirect_uri", "http://127.0.0.1:8080/callback")
         )
+
+        album_sources = genres.get(
+            "album_sources", ["rym", "musicbrainz", "discogs", "lastfm"]
+        )
+        fetch_albums = genres.get(
+            "fetch_albums", ["musicbrainz", "discogs", "lastfm", "rym"]
+        )
+        fetch_artist_spotify = genres.get("fetch_artist_spotify", True)
+        if isinstance(fetch_artist_spotify, str):
+            fetch_artist_spotify = fetch_artist_spotify.lower() in ("yes", "true", "1")
 
         return cls(
             path=keys_path.resolve(),
@@ -97,6 +117,9 @@ class Config:
             use_scraperapi=use_scraperapi,
             discogs_token=discogs.get("token", ""),
             criteria_to_keep=dict(raw.get("criteria_to_keep", {})),
+            genre_album_sources=list(album_sources),
+            genre_fetch_albums=list(fetch_albums),
+            genre_fetch_artist_spotify=bool(fetch_artist_spotify),
         )
 
     def section(self, name: str) -> Dict[str, Any]:

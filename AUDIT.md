@@ -39,6 +39,7 @@ Highest-severity live breakages:
 | RYM direct HTTP | **broken** | 403 to rateyourmusic.com | — |
 | RYM via ScraperAPI | **broken** (today) | 500: protected domain; suggests `premium=true` / `ultra_premium=true` | Investigate in Phase B |
 | Genre filter on already-scraped data | **works** | 5735/7410 albums have `genre` in `new` DB; GUI loads DISTINCT genres | — |
+| Multi-source genres (MB/Discogs/Last.fm album + Spotify artist) | **added** | Separate album `genre_*` columns; Spotify on `artists.genre_spotify`; GUI source switch | Live fill depends on APIs; Spotify artist `genres` field is deprecated/sparse |
 | MusicBrainz | **clunky / flaky** | Live 503 “busy” during audit; may be transient | Retest; not proven permanently broken |
 | Discogs | **not tested** | Token present in `new/keys.json` | N |
 | CSV import / `--reset` | **not tested** | Code paths exist in `functions.main` | N for audit; smoke in Phase B |

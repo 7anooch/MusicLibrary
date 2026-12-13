@@ -74,7 +74,7 @@ python musiclib.py --import_csv
 
 First-time and incremental updates can take a long time (Last.fm history, Spotify saved albums, MusicBrainz, optional RYM). The pipeline resumes via `executed_functions` / `setup_functions` tables.
 
-Genre scraping uses a **GenreProvider** (`musiclibrary.genres`): ScraperAPI if enabled, else optional rymscraper, else a no-op that leaves genres empty. Failures never stop the rest of the update.
+Genres are **multi-source**. Album columns: `genre_rym` (preferred; legacy `genre` mirrors it), `genre_musicbrainz`, `genre_discogs`, `genre_lastfm`. Spotify genres are **artist-level** (`artists.genre_spotify`) and are not copied onto albums. Configure fetch order in `keys.json` under `"genres"`. Providers live in `musiclibrary.genres`; failures never stop the rest of the update. In the GUI, switch **Genre source** to filter/view by one taxonomy at a time (Spotify mode filters albums via their artist’s Spotify genres).
 
 CLI updates run through `UpdatePipeline` (`musiclibrary.pipeline`), which still delegates to the existing `functions.main` behavior.
 

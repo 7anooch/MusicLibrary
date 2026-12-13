@@ -21,6 +21,11 @@
   "discogs": {
     "token": "[your discogs token]"
   },
+  "genres": {
+    "album_sources": ["rym", "musicbrainz", "discogs", "lastfm"],
+    "fetch_albums": ["musicbrainz", "discogs", "lastfm", "rym"],
+    "fetch_artist_spotify": true
+  },
   "criteria_to_keep": {
     "min_tracks_played": 3,
     "min_tracks": 3,

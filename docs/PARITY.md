@@ -13,8 +13,10 @@ Feature parity target for the OOP refactor vs the stabilized `main` baseline (GU
 ## GUI (offline DB)
 
 - [ ] `python main.py` opens
-- [ ] Genre list populates from DB
+- [ ] Genre list populates from DB (default RYM source)
+- [ ] Genre source combobox switches list (RYM / MusicBrainz / Discogs / Last.fm / Spotify artist)
 - [ ] Run Query filters by genre / year / scrobbles / saved / last-heard
+- [ ] Spotify (artist) source filters albums by `artists.genre_spotify`
 - [ ] Covers load (cache or network)
 - [ ] App runs without `rymscraper` installed
 
@@ -27,19 +29,21 @@ Feature parity target for the OOP refactor vs the stabilized `main` baseline (GU
 
 - [ ] `python musiclib.py --help` works
 - [ ] `python musiclib.py --update` starts via `UpdatePipeline` (Last.fm Pro key required for reads)
-- [ ] RYM failures are skipped; pipeline continues; empty genres OK
+- [ ] RYM / other genre-provider failures are skipped; pipeline continues; empty source columns OK
+- [ ] Album genre columns fill empty-only; Spotify fills `artists.genre_spotify` only
 - [ ] `--reset` clears executed-function tracking when needed
 
 ## Refactor seams (sanity)
 
 ```bash
 python -c "from musiclibrary.config import get_config; print(get_config().database_name)"
-python -c "from musiclibrary.library import LibraryStore; s=LibraryStore.from_config(); print(s.counts()); s.close()"
+python -c "from musiclibrary.library import LibraryStore; s=LibraryStore.from_config(); print(s.counts(), len(s.distinct_genres('rym'))); s.close()"
 python -c "from musiclibrary.pipeline import UpdatePipeline; print(UpdatePipeline.from_config())"
-python -c "from musiclibrary.genres import create_genre_provider; p=create_genre_provider(); print(p.name, p.available()); p.close()"
+python -c "from musiclibrary.genres import create_genre_provider, create_album_genre_provider; p=create_genre_provider(); print(p.name, p.available()); p.close(); q=create_album_genre_provider('lastfm'); print(q.name, q.available())"
 ```
 
 ## Out of scope for this cut
 
 - Restoring reliable live RYM / ScraperAPI premium tuning
-- New product features beyond parity
+- Merging taxonomies across genre sources
+- Multi-source genre columns on artists beyond Spotify

@@ -9,7 +9,16 @@ from typing import Any, List, Optional, Sequence
 
 from musiclibrary.config import Config, get_config
 from musiclibrary.database import Database
+from musiclibrary.db.core import ensure_genre_columns
 from musiclibrary.models import Album, Artist, Track, albums_from_rows
+
+# Album genre columns keyed by GUI/source id. Spotify is artist-level (special).
+ALBUM_GENRE_SOURCE_COLUMNS = {
+    "rym": "genre_rym",
+    "musicbrainz": "genre_musicbrainz",
+    "discogs": "genre_discogs",
+    "lastfm": "genre_lastfm",
+}
 
 
 @dataclass
@@ -18,6 +27,7 @@ class AlbumFilter:
 
     genres: Sequence[str] = field(default_factory=list)
     genre_operator: str = "OR"  # OR | AND
+    genre_source: str = "rym"  # rym | musicbrainz | discogs | lastfm | spotify
     lower_year: Optional[str] = None
     upper_year: Optional[str] = None
     lower_scrobbles: Optional[str] = None
@@ -43,12 +53,14 @@ class LibraryStore:
     """
     Read/query helper for albums, artists, and tracks.
 
-    Does not own schema migrations; uses :class:`database.Database`.
+    Schema migration for genre columns runs on connect via
+    :func:`ensure_genre_columns`.
     """
 
     def __init__(self, database: Optional[Database] = None, config: Optional[Config] = None):
         self.config = config or get_config()
         self.db = database or Database.from_config(self.config)
+        self._genre_schema_ready = False
 
     @classmethod
     def from_config(cls, config: Optional[Config] = None) -> "LibraryStore":
@@ -56,7 +68,15 @@ class LibraryStore:
         return cls(Database.from_config(cfg), cfg)
 
     def connect(self):
-        return self.db.connect()
+        conn = self.db.connect()
+        self._ensure_genre_schema()
+        return conn
+
+    def _ensure_genre_schema(self) -> None:
+        if self._genre_schema_ready:
+            return
+        ensure_genre_columns(self.db.connect())
+        self._genre_schema_ready = True
 
     def close(self) -> None:
         self.db.close()
@@ -83,20 +103,53 @@ class LibraryStore:
             "playlist": self.count("playlist"),
         }
 
-    def distinct_genres(self) -> List[str]:
-        if not self.table_exists("albums"):
-            return []
-        rows = self.db.execute("SELECT DISTINCT genre FROM albums").fetchall()
+    @staticmethod
+    def _normalize_genre_source(source: Optional[str]) -> str:
+        key = (source or "rym").strip().lower()
+        if key in ALBUM_GENRE_SOURCE_COLUMNS or key == "spotify":
+            return key
+        return "rym"
+
+    def _genre_column_for_source(self, source: str) -> str:
+        """SQL expression / column for album-level sources (not Spotify)."""
+        source = self._normalize_genre_source(source)
+        if source == "rym":
+            # Prefer genre_rym; fall back to legacy genre for older rows.
+            return "COALESCE(NULLIF(genre_rym, ''), genre)"
+        return ALBUM_GENRE_SOURCE_COLUMNS[source]
+
+    def distinct_genres(self, source: str = "rym") -> List[str]:
+        self._ensure_genre_schema()
+        source = self._normalize_genre_source(source)
         genres = set()
+
+        if source == "spotify":
+            if not self.table_exists("artists"):
+                return []
+            rows = self.db.execute(
+                "SELECT DISTINCT genre_spotify FROM artists "
+                "WHERE genre_spotify IS NOT NULL AND genre_spotify != ''"
+            ).fetchall()
+        else:
+            if not self.table_exists("albums"):
+                return []
+            col = self._genre_column_for_source(source)
+            rows = self.db.execute(
+                f"SELECT DISTINCT {col} FROM albums "
+                f"WHERE {col} IS NOT NULL AND {col} != ''"
+            ).fetchall()
+
         for (genre_cell,) in rows:
             if not genre_cell:
                 continue
-            for part in genre_cell.split(", "):
+            for part in genre_cell.split(","):
+                part = part.strip()
                 if part:
                     genres.add(part)
         return sorted(genres)
 
     def get_album(self, album_id: int) -> Optional[Album]:
+        self._ensure_genre_schema()
         cur = self.db.execute(
             "SELECT * FROM albums WHERE album_id = ?", (album_id,)
         )
@@ -108,13 +161,17 @@ class LibraryStore:
 
     def list_albums(self, album_filter: Optional[AlbumFilter] = None) -> List[Album]:
         """Return albums matching GUI filters (defaults to all, ordered)."""
+        self._ensure_genre_schema()
         if not self.table_exists("albums"):
             return []
 
         album_filter = album_filter or AlbumFilter()
+        source = self._normalize_genre_source(album_filter.genre_source)
+
         query = (
             "SELECT album_id, album_name, artist_id, artist_name, scrobble_count, "
-            "release_year, saved, num_tracks, genre, release_type, cover_art_url, "
+            "release_year, saved, num_tracks, genre, genre_rym, genre_musicbrainz, "
+            "genre_discogs, genre_lastfm, release_type, cover_art_url, "
             "spotify_url, last_played, spotify_uri, mbid, country, release_length, "
             "tracks_mb, spotify_id FROM albums"
         )
@@ -123,9 +180,21 @@ class LibraryStore:
 
         if album_filter.genres:
             genre_conditions = []
-            for genre in album_filter.genres:
-                genre_conditions.append("genre LIKE ?")
-                params.append(f"%{genre}%")
+            if source == "spotify":
+                # Artist-level Spotify genres: match albums by artist name.
+                for genre in album_filter.genres:
+                    genre_conditions.append(
+                        "artist_name IN ("
+                        "SELECT artist_name FROM artists "
+                        "WHERE genre_spotify LIKE ?"
+                        ")"
+                    )
+                    params.append(f"%{genre}%")
+            else:
+                col = self._genre_column_for_source(source)
+                for genre in album_filter.genres:
+                    genre_conditions.append(f"{col} LIKE ?")
+                    params.append(f"%{genre}%")
             op = " AND " if album_filter.genre_operator.upper() == "AND" else " OR "
             conditions.append("(" + op.join(genre_conditions) + ")")
 
@@ -187,11 +256,13 @@ class LibraryStore:
         return albums_from_rows(cur.fetchall(), cols)
 
     def list_artists(self, limit: Optional[int] = None) -> List[Artist]:
+        self._ensure_genre_schema()
         if not self.table_exists("artists"):
             return []
         sql = (
             "SELECT artist_id, artist_name, artist_image, spotify_url, genre, "
-            "last_played, scrobble_count FROM artists ORDER BY artist_name"
+            "genre_spotify, last_played, scrobble_count FROM artists "
+            "ORDER BY artist_name"
         )
         params: tuple = ()
         if limit is not None:

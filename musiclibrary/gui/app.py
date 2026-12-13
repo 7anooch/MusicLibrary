@@ -66,9 +66,30 @@ class MusicLibraryApp(QWidget):
             or selected_filter != "All albums"
         )
 
+    def _genre_source_key(self) -> str:
+        """Map GUI label to AlbumFilter.genre_source."""
+        label = self.genre_source_combobox.currentText()
+        return {
+            "RYM": "rym",
+            "MusicBrainz": "musicbrainz",
+            "Discogs": "discogs",
+            "Last.fm": "lastfm",
+            "Spotify (artist)": "spotify",
+        }.get(label, "rym")
+
     def load_genres(self):
-        for genre in self.library_store.distinct_genres():
+        self.genre_list.clear()
+        source = self._genre_source_key() if hasattr(self, "genre_source_combobox") else "rym"
+        for genre in self.library_store.distinct_genres(source=source):
             self.genre_list.addItem(genre)
+
+    def on_genre_source_changed(self, _text=None):
+        is_spotify = self._genre_source_key() == "spotify"
+        if hasattr(self, "genre_source_hint"):
+            self.genre_source_hint.setText(
+                "Spotify genres are artist-level" if is_spotify else ""
+            )
+        self.load_genres()
 
     def current_album_filter(self) -> AlbumFilter:
         """Build an AlbumFilter from the current GUI controls."""
@@ -81,6 +102,7 @@ class MusicLibraryApp(QWidget):
         return AlbumFilter(
             genres=selected_genres,
             genre_operator=self.genre_operator_combobox.currentText(),
+            genre_source=self._genre_source_key(),
             lower_year=self.lower_year_edit.text().strip() or None,
             upper_year=self.upper_year_edit.text().strip() or None,
             lower_scrobbles=self.lower_scrob_edit.text().strip() or None,
@@ -139,6 +161,19 @@ class MusicLibraryApp(QWidget):
         self.genre_operator_combobox = QComboBox()
         self.genre_operator_combobox.addItems(["OR", "AND"])
         grid_layout.addWidget(self.genre_operator_combobox, 0, 3)
+
+        # Genre source: album taxonomies + Spotify artist-level
+        self.genre_source_combobox = QComboBox()
+        self.genre_source_combobox.addItems(
+            ["RYM", "MusicBrainz", "Discogs", "Last.fm", "Spotify (artist)"]
+        )
+        self.genre_source_combobox.setCurrentText("RYM")
+        self.genre_source_combobox.currentTextChanged.connect(self.on_genre_source_changed)
+        grid_layout.addWidget(QLabel("Genre source:"), 5, 2)
+        grid_layout.addWidget(self.genre_source_combobox, 5, 3)
+        self.genre_source_hint = QLabel("")
+        self.genre_source_hint.setStyleSheet("color: gray;")
+        grid_layout.addWidget(self.genre_source_hint, 5, 0, 1, 2)
 
         # Add filters
         genre_label = QLabel("Genre:")

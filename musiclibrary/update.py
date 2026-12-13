@@ -26,6 +26,7 @@ from musiclibrary.db import (
     delete_unwanted_albums_again,
     delete_unwanted_albums_and_artists,
     drop_tables,
+    ensure_genre_columns,
     get_last_update_timestamp,
     ignore_parentheses_and_brackets,
     insert_scrobbles_into_new_playlist,
@@ -56,7 +57,7 @@ from musiclibrary.lastfm import (
     update_artists_with_images,
 )
 from musiclibrary.musicbrainz import update_album_mbid, update_release_info
-from musiclibrary.rym import update_rym_genres
+from musiclibrary.genres import update_configured_genres
 from musiclibrary.spotify import (
     exchange_spotify_auth_code,
     get_spotify_access_token,
@@ -346,7 +347,8 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
                       "update saved spotify albums", "update_albums_with_missing_ids", "update_last_played", "update new artist scrobbles",
                       "delete incomplete albums", "remove duplicate albums", "retrieve saved album and artist info", "update_artist_and_album_urls", 
                       "delete_unwanted_albums_and_artists", "update data from spotify", "update_albums_with_lastfm_release_years", "update_album_mbid",
-                      "update_release_info", "update spotify album length", "delete unwanted albums again", "update_rym_genres", 
+                      "update_release_info", "update spotify album length", "delete unwanted albums again",
+                      "ensure_genre_columns", "update_configured_genres", "update_rym_genres",
                       "update artist genres","update_albums_with_cover_arts", "update_artists_with_images", "drop_tables"]
     elif not use_spotify:
         function_names = ["fetch_timestamp_lastfm", "create_new_tracks_table", "create_new_playlist_table", "create_new_albums_table",
@@ -355,7 +357,8 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
                       "update saved spotify albums", "update_albums_with_missing_ids", "update_last_played", "update new artist scrobbles",
                       "delete incomplete albums", "remove duplicate albums", "retrieve saved album and artist info", "update_artist_and_album_urls", 
                       "delete_unwanted_albums_and_artists", "update data from spotify", "update_albums_with_lastfm_release_years", "update_album_mbid",
-                      "update_release_info", "update spotify album length", "delete unwanted albums again", "update_rym_genres", 
+                      "update_release_info", "update spotify album length", "delete unwanted albums again",
+                      "ensure_genre_columns", "update_configured_genres", "update_rym_genres",
                       "update artist genres","update_albums_with_cover_arts", "update_artists_with_images", "drop_tables"]
 
     for func_name in function_names:
@@ -419,9 +422,11 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
 
     reset_executed_functions_if_all_done(conn)
     print('----- starting update')
+    execute_if_not_done("ensure_genre_columns", ensure_genre_columns, conn)
     execute_if_not_done('fetch_timestamp_lastfm', get_last_update_timestamp, conn, "lastfm")
     lastfm_last_update = get_intermediate_result(conn, "lastfm_last_update")
 
+    stoken = None
     if use_spotify:
         execute_if_not_done('fetch_timestamp_spotify', get_last_update_timestamp, conn, "spotify")
         spotify_last_update = get_intermediate_result(conn, "spotify_last_update")
@@ -479,7 +484,15 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
     if use_spotify:
         execute_if_not_done( "update spotify album length", update_album_durations, conn)
     #execute_if_not_done( "delete unwanted albums again", delete_unwanted_albums_again, conn)
-    execute_if_not_done( "update_rym_genres" , update_rym_genres, conn, use_scraperapi=USE_SCRAPER)
+    # Multi-source album genres + Spotify artist genres (empty-only fills).
+    execute_if_not_done(
+        "update_configured_genres",
+        update_configured_genres,
+        conn,
+        _cfg,
+        prefer_scraperapi=USE_SCRAPER,
+        spotify_token=stoken,
+    )
     execute_if_not_done( "update artist genres" , update_artist_genres, conn)
     execute_if_not_done( "update_albums_with_cover_arts" ,update_albums_with_cover_arts, conn, LASTFM_API_KEY)
     execute_if_not_done( "update_artists_with_images",update_artists_with_images, conn)
@@ -534,6 +547,7 @@ def setup_database(conn, db_name):
         artist_image TEXT,
         spotify_url TEXT,
         genre TEXT,
+        genre_spotify TEXT,
         last_played INTEGER,
         scrobble_count INTEGER
     )
@@ -550,6 +564,10 @@ def setup_database(conn, db_name):
         saved TEXT,
         num_tracks INTEGER,
         genre TEXT,
+        genre_rym TEXT,
+        genre_musicbrainz TEXT,
+        genre_discogs TEXT,
+        genre_lastfm TEXT,
         release_type TEXT,
         cover_art_url TEXT,
         spotify_url TEXT,
@@ -563,6 +581,8 @@ def setup_database(conn, db_name):
         FOREIGN KEY (artist_id) REFERENCES artists(artist_id)
     )
     ''')
+
+    ensure_genre_columns(conn)
 
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS executed_functions (

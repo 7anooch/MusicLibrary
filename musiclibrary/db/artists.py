@@ -30,8 +30,15 @@ def update_artist_genres(conn):
 
     cursor= conn.cursor()
 
-    # Fetch album genres and associated artists
-    cursor.execute("SELECT artist_name, genre FROM albums WHERE genre IS NOT NULL")
+    # Prefer genre_rym (canonical RYM); fall back to legacy genre mirror.
+    cursor.execute(
+        """
+        SELECT artist_name, COALESCE(NULLIF(genre_rym, ''), genre)
+        FROM albums
+        WHERE (genre_rym IS NOT NULL AND genre_rym != '')
+           OR (genre IS NOT NULL AND genre != '')
+        """
+    )
     album_genres = cursor.fetchall()
 
     for artist, album_genre in album_genres:

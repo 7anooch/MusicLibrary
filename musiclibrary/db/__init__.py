@@ -44,6 +44,7 @@ from musiclibrary.db.cleanup import (
     update_album_in_database,
 )
 from musiclibrary.db.core import (
+    ALBUM_GENRE_COLUMNS,
     add_current_timestamp_to_updates,
     add_latest_timestamp_to_updates,
     check_if_populated,
@@ -56,6 +57,7 @@ from musiclibrary.db.core import (
     create_setup_functions_table,
     create_updates_table,
     drop_tables,
+    ensure_genre_columns,
     get_last_update_timestamp,
     select_all_from_table,
     set_last_update_timestamp,
@@ -117,6 +119,7 @@ __all__ = [
     "get_unique_albums",
     "remove_duplicates_albums",
     "update_album_in_database",
+    "ALBUM_GENRE_COLUMNS",
     "add_current_timestamp_to_updates",
     "add_latest_timestamp_to_updates",
     "check_if_populated",
@@ -129,6 +132,7 @@ __all__ = [
     "create_setup_functions_table",
     "create_updates_table",
     "drop_tables",
+    "ensure_genre_columns",
     "get_last_update_timestamp",
     "select_all_from_table",
     "set_last_update_timestamp",

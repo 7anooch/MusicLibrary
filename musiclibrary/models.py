@@ -29,7 +29,11 @@ class Album:
     release_year: Optional[Any] = None
     saved: Optional[str] = None
     num_tracks: Optional[int] = None
-    genre: Optional[str] = None
+    genre: Optional[str] = None  # compat mirror of genre_rym
+    genre_rym: Optional[str] = None
+    genre_musicbrainz: Optional[str] = None
+    genre_discogs: Optional[str] = None
+    genre_lastfm: Optional[str] = None
     release_type: Optional[str] = None
     cover_art_url: Optional[str] = None
     spotify_url: Optional[str] = None
@@ -47,7 +51,12 @@ class Album:
         row: Any,
         columns: Optional[Sequence[str]] = None,
     ) -> "Album":
-        data = _row_to_mapping(row, columns)
+        data = dict(_row_to_mapping(row, columns))
+        # Prefer genre_rym; fall back to legacy genre for older rows.
+        if not data.get("genre_rym") and data.get("genre"):
+            data["genre_rym"] = data["genre"]
+        if not data.get("genre") and data.get("genre_rym"):
+            data["genre"] = data["genre_rym"]
         allowed = {f.name for f in fields(cls)}
         return cls(**{k: data[k] for k in data if k in allowed})
 
@@ -64,10 +73,21 @@ class Album:
             self.spotify_uri,
         )
 
-    def genre_list(self) -> list:
-        if not self.genre:
+    def genres_for_source(self, source: str = "rym") -> Optional[str]:
+        """Return the genre string for an album-level source key."""
+        mapping = {
+            "rym": self.genre_rym or self.genre,
+            "musicbrainz": self.genre_musicbrainz,
+            "discogs": self.genre_discogs,
+            "lastfm": self.genre_lastfm,
+        }
+        return mapping.get(source)
+
+    def genre_list(self, source: str = "rym") -> list:
+        cell = self.genres_for_source(source) if source != "spotify" else self.genre
+        if not cell:
             return []
-        return [g for g in self.genre.split(", ") if g]
+        return [g.strip() for g in cell.split(",") if g.strip()]
 
 
 @dataclass
@@ -77,6 +97,7 @@ class Artist:
     artist_image: Optional[str] = None
     spotify_url: Optional[str] = None
     genre: Optional[str] = None
+    genre_spotify: Optional[str] = None
     last_played: Optional[str] = None
     scrobble_count: Optional[int] = None
 

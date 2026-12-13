@@ -9,6 +9,64 @@ from musiclibrary.config import get_config
 _cfg = get_config()
 db_name = _cfg.database_name
 
+# Album-level genre columns (Spotify lives on artists.genre_spotify).
+ALBUM_GENRE_COLUMNS = (
+    "genre_rym",
+    "genre_musicbrainz",
+    "genre_discogs",
+    "genre_lastfm",
+)
+
+
+def _table_columns(conn, table_name: str) -> set:
+    cursor = conn.cursor()
+    cursor.execute(f"PRAGMA table_info({table_name})")
+    return {row[1] for row in cursor.fetchall()}
+
+
+def ensure_genre_columns(conn) -> None:
+    """
+    Idempotent migration for multi-source genres.
+
+    - Adds album ``genre_*`` columns and ``artists.genre_spotify``
+    - Copies legacy ``albums.genre`` into ``genre_rym`` when empty
+    - Mirrors ``genre_rym`` back into ``genre`` when ``genre`` is empty
+    """
+    cursor = conn.cursor()
+
+    if check_if_table_exists(conn, "albums"):
+        album_cols = _table_columns(conn, "albums")
+        for col in ALBUM_GENRE_COLUMNS:
+            if col not in album_cols:
+                cursor.execute(f"ALTER TABLE albums ADD COLUMN {col} TEXT")
+                print(f"Added albums.{col}")
+        album_cols = _table_columns(conn, "albums")
+        if "genre" in album_cols and "genre_rym" in album_cols:
+            cursor.execute(
+                """
+                UPDATE albums
+                SET genre_rym = genre
+                WHERE (genre_rym IS NULL OR genre_rym = '')
+                  AND genre IS NOT NULL AND genre != ''
+                """
+            )
+            cursor.execute(
+                """
+                UPDATE albums
+                SET genre = genre_rym
+                WHERE (genre IS NULL OR genre = '')
+                  AND genre_rym IS NOT NULL AND genre_rym != ''
+                """
+            )
+
+    if check_if_table_exists(conn, "artists"):
+        artist_cols = _table_columns(conn, "artists")
+        if "genre_spotify" not in artist_cols:
+            cursor.execute("ALTER TABLE artists ADD COLUMN genre_spotify TEXT")
+            print("Added artists.genre_spotify")
+
+    conn.commit()
+
 # Counts the number of entries in the specified SQLite3 table
 def count_entries_in_table(table_name):
     conn = sqlite3.connect('MusicLibrary.db')

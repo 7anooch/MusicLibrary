@@ -80,18 +80,18 @@ flowchart TD
 2. Populate / merge albums, artists, tracks
 3. Optional Spotify saved albums (OAuth; local callback + refresh token)
 4. MusicBrainz / cover enrichment
-5. RYM genres — **skip-on-failure**
+5. Multi-source genres (empty-only): MusicBrainz / Discogs / Last.fm album columns, RYM → `genre_rym` (+ legacy `genre` mirror), Spotify → `artists.genre_spotify` — **skip-on-failure**
 6. Cleanup tracked in `executed_functions`
 
 ### GUI
 
-`main.py` injects `Config`, `DatabaseHandler`, and `LibraryStore` into `MusicLibraryApp`. Filters use `AlbumFilter` / `list_albums` / `display_tuple`. Playlist export uses `SpotifyClient`.
+`main.py` injects `Config`, `DatabaseHandler`, and `LibraryStore` into `MusicLibraryApp`. Filters use `AlbumFilter` / `list_albums` / `display_tuple`, with a **genre source** combobox (RYM / MusicBrainz / Discogs / Last.fm / Spotify artist). Playlist export uses `SpotifyClient`.
 
 ## Design rules
 
 - **Default to the simplest design that stays clear**
 - Explicit package imports (no circular star-imports between update/db/clients)
-- Existing `MusicLibrary.db` schema stays compatible (`genre` column, etc.)
+- Existing `MusicLibrary.db` stays compatible: legacy `albums.genre` mirrors `genre_rym`; Spotify genres stay on artists
 
 ## Related docs
 
