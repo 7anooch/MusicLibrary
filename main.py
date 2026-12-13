@@ -8,7 +8,7 @@ from db_handler import DatabaseHandler
 from config import get_config
 from library import AlbumFilter, LibraryStore
 from spotify import SpotifyClient
-import sqlite3, os, requests, shutil, json
+import sqlite3, os, requests, shutil
 from spotipy.oauth2 import SpotifyOAuth
 import spotipy
 from PyQt5.QtWidgets import QInputDialog
@@ -229,57 +229,6 @@ class MusicLibraryApp(QWidget):
         layout.addWidget(scroll_area)
 
         self.setLayout(layout)
-
-    def get_spotify_access_token(client_id, client_secret, redirect_uri, scope):
-        code = get_spotify_authorization_code(client_id, redirect_uri, scope)
-        url = 'https://accounts.spotify.com/api/token'
-        auth_header = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
-
-        headers = {
-            'Authorization': f'Basic {auth_header}'
-        }
-        data = {
-            'grant_type': 'authorization_code',
-            'code': code,
-            'redirect_uri': redirect_uri
-        }
-        response = requests.post(url, headers=headers, data=data)
-        token_data = response.json()
-        access_token = token_data['access_token']
-        return access_token
-
-
-    def create_spotify_playlist(token, user_id, playlist_name):
-        # POST /users/{id}/playlists was removed; use /me/playlists.
-        url = "https://api.spotify.com/v1/me/playlists"
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json"
-        }
-        data = {
-            "name": playlist_name
-        }
-
-        response = requests.post(url, headers=headers, data=json.dumps(data))
-
-        if response.status_code == 201:
-            return response.json()["id"]
-        else:
-            return None
-
-    def add_albums_to_spotify_playlist(token, playlist_id, album_uris):
-        url = f"https://api.spotify.com/v1/playlists/{playlist_id}/items"
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json"
-        }
-        data = {
-            "uris": album_uris
-        }
-
-        response = requests.post(url, headers=headers, data=json.dumps(data))
-
-        return response.status_code in (200, 201)
 
     def get_album_uris_from_current_album_list(self):
         """Prefer spotify_uri; fall back to converting spotify_url."""

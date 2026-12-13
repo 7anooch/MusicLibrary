@@ -1,10 +1,14 @@
-#/bin/sh
+#!/bin/sh
+# Optional helper for a fresh clone. Prefer: pip install -r requirements.txt
+set -e
 
-git clone https://github.com/dbeley/rymscraper.git
-cd rymscraper
 pip install -r requirements.txt
-python setup.py install
-cd ..
-cd MusicLibrary
-pip install -r requirements.txt
-cp keys_template.json keys.json
+
+if [ ! -f keys.json ]; then
+  cp keys_template.json keys.json
+  echo "Created keys.json from template — edit it before running updates."
+fi
+
+echo "Core deps installed. RYM scraping is optional:"
+echo "  pip install git+https://github.com/dbeley/rymscraper.git"
+echo "See docs/QUICKSTART.md and docs/PARITY.md"

@@ -468,11 +468,12 @@ def update_albums_with_missing_ids(conn):
 # Delete unwanted albums and orphaned artists
 def delete_unwanted_albums_and_artists(conn):
     cursor = conn.cursor()
+    criteria = _cfg.criteria_to_keep
 
-    min_tracks_played = config['criteria_to_keep']['min_tracks_played']
-    min_scrobbled = config['criteria_to_keep']['min_scrobbled']
-    min_length = config['criteria_to_keep']['min_length']
-    min_tracks = config['criteria_to_keep']['min_tracks']
+    min_tracks_played = criteria['min_tracks_played']
+    min_scrobbled = criteria['min_scrobbled']
+    min_length = criteria['min_length']
+    min_tracks = criteria['min_tracks']
 
     # Delete albums with num_tracks = 1 and scrobble_count = 1, unless saved is not NULL
     cursor.execute("DELETE FROM albums WHERE num_tracks = 1 AND scrobble_count = 1 AND saved IS NULL AND (release_length < 30 OR release_length IS NULL)")
@@ -482,13 +483,13 @@ def delete_unwanted_albums_and_artists(conn):
     """, (min_tracks_played, min_scrobbled, min_length, min_tracks))
     deleted_album_rows += cursor.rowcount
 
-    if config['criteria_to_keep']['singles'] == "yes":
+    if criteria.get('singles') == "yes":
         cursor.execute("DELETE FROM albums WHERE release_type IS ('Single' OR 'single') AND saved IS NULL")
         deleted_album_rows += cursor.rowcount
-    if config['criteria_to_keep']['eps'] == "yes":
+    if criteria.get('eps') == "yes":
         cursor.execute("DELETE FROM albums WHERE release_type IS ('EP' OR 'ep') AND saved IS NULL")
         deleted_album_rows += cursor.rowcount
-    if config['criteria_to_keep']['compilations'] == "yes":
+    if criteria.get('compilations') == "yes":
         cursor.execute("DELETE FROM albums WHERE release_type IS ('Compilation' OR 'compilation') AND saved IS NULL")
         deleted_album_rows += cursor.rowcount
     print(f"Deleted {deleted_album_rows} unwanted albums")
@@ -504,11 +505,12 @@ def delete_unwanted_albums_and_artists(conn):
 
 def delete_unwanted_albums_again(conn):
     cursor = conn.cursor()
+    criteria = _cfg.criteria_to_keep
 
-    min_tracks_played = config['criteria_to_keep']['min_tracks_played']
-    min_scrobbled = config['criteria_to_keep']['min_scrobbled']
-    min_length = config['criteria_to_keep']['min_length']
-    min_tracks = config['criteria_to_keep']['min_tracks']
+    min_tracks_played = criteria['min_tracks_played']
+    min_scrobbled = criteria['min_scrobbled']
+    min_length = criteria['min_length']
+    min_tracks = criteria['min_tracks']
 
     # Delete albums with num_tracks = 1 and scrobble_count = 1, unless saved is not NULL
     cursor.execute("DELETE FROM albums WHERE num_tracks = 1 AND scrobble_count = 1 AND saved IS NULL AND (release_length < 30 OR release_length IS NULL)")
@@ -518,13 +520,13 @@ def delete_unwanted_albums_again(conn):
     """, (min_tracks_played, min_scrobbled, min_length, min_tracks))
     deleted_album_rows += cursor.rowcount
 
-    if config['criteria_to_keep']['singles'] == "yes":
+    if criteria.get('singles') == "yes":
         cursor.execute("DELETE FROM albums WHERE release_type IS ('Single' OR 'single') AND saved IS NULL")
         deleted_album_rows += cursor.rowcount
-    if config['criteria_to_keep']['eps'] == "yes":
+    if criteria.get('eps') == "yes":
         cursor.execute("DELETE FROM albums WHERE release_type IS ('EP' OR 'ep') AND saved IS NULL")
         deleted_album_rows += cursor.rowcount
-    if config['criteria_to_keep']['compilations'] == "yes":
+    if criteria.get('compilations') == "yes":
         cursor.execute("DELETE FROM albums WHERE release_type IS ('Compilation' OR 'compilation') AND saved IS NULL")
         deleted_album_rows += cursor.rowcount
     print(f"Deleted {deleted_album_rows} unwanted albums")
@@ -799,7 +801,13 @@ def clean_album_names(conn):
     rows = cursor.fetchall()
 
     # Define pattern to remove from album names
-    patterns = ['\(.*deluxe.*\)', '\(.*edition.*\)', '\(.*version.*\)', '\(.*remaster.*\)', '\(.*issue.*\)']
+    patterns = [
+        r'\(.*deluxe.*\)',
+        r'\(.*edition.*\)',
+        r'\(.*version.*\)',
+        r'\(.*remaster.*\)',
+        r'\(.*issue.*\)',
+    ]
 
     # For each row, clean the album_name field and update the database
     for row in rows:
@@ -1110,7 +1118,11 @@ def remove_special_editions(album_name):
         return ""
 
     words = ['edition', 'anniversary', 'bonus', 'reissue', 'issue', 'deluxe', 'remaster', 'remastered', 'version']
-    pattern = r'(\[.*(' + '|'.join(words) + ').*\]|\(.*(' + '|'.join(words) + ').*\)|\{.*(' + '|'.join(words) + ').*\})'
+    joined = '|'.join(words)
+    pattern = (
+        r'(\[.*(' + joined + r').*\]|\(.*(' + joined + r').*\)|\{.*('
+        + joined + r').*\})'
+    )
     modified_album_name = re.sub(pattern, '', album_name, flags=re.IGNORECASE)
 
     return modified_album_name.strip()

@@ -83,10 +83,20 @@ CLI updates run through `UpdatePipeline` (`pipeline.py`), which still delegates 
 ```bash
 python -c "from config import get_config; c=get_config(); print(c.database_name, c.use_spotify)"
 python -c "from database import Database; d=Database.from_config(); print(d.connect()); d.close()"
+python -c "from library import LibraryStore; s=LibraryStore.from_config(); print(s.counts()); s.close()"
+```
+
+Full parity walkthrough: [PARITY.md](PARITY.md).
+
+Optional CSV export (no side effects on import):
+
+```bash
+python export_csv.py
 ```
 
 ## More documentation
 
 - [Architecture](ARCHITECTURE.md) — how the project is structured and how pieces interact
-- [API reference](API.md) — `Config`, `Database`, and related helpers
-- [AUDIT.md](../AUDIT.md) — known broken / deferred integrations (RYM, empty playlist URIs, etc.)
+- [API reference](API.md) — `Config`, `Database`, store, pipeline, clients
+- [Parity checklist](PARITY.md) — feature-parity smoke list
+- [AUDIT.md](../AUDIT.md) — known broken / deferred integrations (RYM, etc.)

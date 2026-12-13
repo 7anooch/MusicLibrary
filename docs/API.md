@@ -1,6 +1,6 @@
 # Developer API reference
 
-API surface through **Phase 5**. Pipeline step bodies remain largely procedural inside `*_functions`; prefer the classes below for new call sites.
+API surface through **Phase 6**. Pipeline step bodies remain largely procedural inside `*_functions`; prefer the classes below for new call sites. See also [PARITY.md](PARITY.md).
 
 ---
 

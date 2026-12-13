@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the **current** structure after Phase 5 of the OOP refactor, how it differs from the original flat script layout, and how runtime pieces interact. Phase 6 is hygiene / parity checklist.
+This document describes the **current** structure after Phase 6 of the OOP refactor (hygiene + parity docs included), how it differs from the original flat script layout, and how runtime pieces interact.
 
 ## Goals of the refactor
 
@@ -133,14 +133,16 @@ Flat client modules wrap the legacy `*_functions` modules and hold Config:
 
 The GUI playlist export uses `SpotifyClient`. CLI updates go through `UpdatePipeline`; step bodies still call many legacy `*_functions` helpers.
 
-## Planned next phases
+## Refactor phases (complete for this cut)
 
 1. ~~Config + Database~~
 2. ~~GenreProvider seam~~
 3. ~~API client classes~~
 4. ~~LibraryStore + light dataclasses + UpdatePipeline~~
-5. ~~GUI injected with config/store~~ **(this phase)**
-6. Requirements / README hygiene + parity checklist
+5. ~~GUI injected with config/store~~
+6. ~~Requirements / README hygiene + parity checklist~~
+
+Further work (optional): live RYM restoration, star-import cleanup, ListenBrainz/CSV alternatives to Last.fm Pro.
 
 ## Design rules
 
@@ -153,4 +155,5 @@ The GUI playlist export uses `SpotifyClient`. CLI updates go through `UpdatePipe
 
 - [Quickstart](QUICKSTART.md)
 - [API reference](API.md)
+- [Parity checklist](PARITY.md)
 - [Audit log](../AUDIT.md)

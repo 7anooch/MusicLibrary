@@ -1,11 +1,15 @@
+# Core runtime (pip install -r requirements.txt)
 requests
 spotipy
 schedule
 musicbrainzngs
 discogs_client
 pylast
-datetime
-bs4
+beautifulsoup4
 rapidfuzz
 PyQt5
 pandas
+
+# Optional — RateYourMusic scraping (app runs without these):
+#   pip install git+https://github.com/dbeley/rymscraper.git
+#   (rymscraper may pull selenium / browser deps)

@@ -15,6 +15,34 @@ from spotify_functions import *
 from rym_functions import *
 from db_functions import *
 
+
+def _pull_sibling_exports() -> None:
+    """
+    Re-bind sibling module exports into this module's globals.
+
+    ``functions`` ↔ ``db_functions`` (and other ``*_functions``) star-import each
+    other. Whichever loads second can leave names missing here; call this after
+    imports have settled (e.g. at the start of ``main``).
+    """
+    import db_functions
+    import lastfm_functions
+    import musicbrainz_functions
+    import rym_functions
+    import spotify_functions
+
+    g = globals()
+    for mod in (
+        db_functions,
+        lastfm_functions,
+        musicbrainz_functions,
+        spotify_functions,
+        rym_functions,
+    ):
+        for name, value in vars(mod).items():
+            if not name.startswith("_"):
+                g[name] = value
+
+
 _cfg = get_config()
 SPOTIFY_CLIENT_SECRET = _cfg.spotify_client_secret
 SPOTIFY_CLIENT_ID = _cfg.spotify_client_id
@@ -68,6 +96,8 @@ referers = [
 
 # Main function that connects to the database, updates data, and closes the connection
 def main(update, import_csv, reset, db_name=db_name):
+    _pull_sibling_exports()
+
     conn = sqlite3.connect(db_name)
     conn.create_function("IGNORE_PARENTHESIS_AND_BRACKETS", 2, ignore_parentheses_and_brackets)
 
@@ -267,21 +297,16 @@ def create_executed_functions_table(conn):
 # Saves the Spotify access token to the database
 def save_spotify_access_token(conn, client_id, client_secret, redirect_uri, scope):
     code = get_spotify_authorization_code(client_id, redirect_uri, scope)
-    url = 'https://accounts.spotify.com/api/token'
-    auth_header = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
-
-    headers = {
-        'Authorization': f'Basic {auth_header}'
-    }
-    data = {
-        'grant_type': 'authorization_code',
-        'code': code,
-        'redirect_uri': redirect_uri
-    }
-    response = requests.post(url, headers=headers, data=data)
-    token_data = response.json()
-    access_token = token_data['access_token']
+    token_data = exchange_spotify_auth_code(
+        client_id, client_secret, redirect_uri, code
+    )
+    if not token_data or not token_data.get("access_token"):
+        raise RuntimeError("Failed to exchange Spotify authorization code for tokens")
+    access_token = token_data["access_token"]
     store_intermediate_result(conn, "spotify_access_token", access_token)
+    refresh_token = token_data.get("refresh_token")
+    if refresh_token:
+        store_intermediate_result(conn, "spotify_refresh_token", refresh_token)
     return access_token
 
 # Updates various tables in the database with new data from Last.fm and Spotify
@@ -338,10 +363,28 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
     def execute_if_not_done(func_name, func, conn, *args, **kwargs):
         if func_name == 'spotify_access_token':
             token = get_intermediate_result(conn, "spotify_access_token")
-            if is_spotify_token_valid(token) == False:
-                func(conn, *args, **kwargs)
-                set_function_executed(conn, func_name)
-                print(f"----- {func_name} completed")
+            if is_spotify_token_valid(token):
+                return
+            # Prefer silent refresh over another browser login when possible.
+            refresh = get_intermediate_result(conn, "spotify_refresh_token")
+            if refresh:
+                refreshed = refresh_spotify_access_token(
+                    SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, refresh
+                )
+                if refreshed and refreshed.get("access_token"):
+                    store_intermediate_result(
+                        conn, "spotify_access_token", refreshed["access_token"]
+                    )
+                    if refreshed.get("refresh_token"):
+                        store_intermediate_result(
+                            conn, "spotify_refresh_token", refreshed["refresh_token"]
+                        )
+                    set_function_executed(conn, func_name)
+                    print(f"----- {func_name} refreshed (no browser)")
+                    return
+            func(conn, *args, **kwargs)
+            set_function_executed(conn, func_name)
+            print(f"----- {func_name} completed")
         else:
             if not function_executed(conn, func_name):
                 func(conn, *args, **kwargs)

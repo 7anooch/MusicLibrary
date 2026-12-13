@@ -237,7 +237,11 @@ def remove_special_editions(album_name):
 		return ""
 
 	words = ['edition', 'anniversary', 'bonus', 'reissue', 'issue', 'deluxe', 'remaster', 'remastered', 'version']
-	pattern = r'(\[.*(' + '|'.join(words) + ').*\]|\(.*(' + '|'.join(words) + ').*\)|\{.*(' + '|'.join(words) + ').*\})'
+	joined = '|'.join(words)
+	pattern = (
+		r'(\[.*(' + joined + r').*\]|\(.*(' + joined + r').*\)|\{.*('
+		+ joined + r').*\})'
+	)
 	modified_album_name = re.sub(pattern, '', album_name, flags=re.IGNORECASE)
 
 	return modified_album_name.strip()

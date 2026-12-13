@@ -17,51 +17,151 @@ SPOTIFY_SCOPE = _cfg.spotify_scope
 db_name = _cfg.database_name
 
 
-def get_spotify_authorization_code(client_id, redirect_uri, scope):
-    """ Gets Spotify authorization code by opening a web browser for user authentication"""
-    authorize_url = 'https://accounts.spotify.com/authorize'
-    params = {
-        'client_id': client_id,
-        'response_type': 'code',
-        'redirect_uri': redirect_uri,
-        'scope': scope
-    }
-    url = f"{authorize_url}?{urlencode(params)}"
-    webbrowser.open(url)
+def _paste_redirect_url_for_code():
+    """Fallback: user pastes the browser redirect URL."""
     response_url = input("Please paste the redirected URL here: ")
     query = urlparse(response_url).query
     response_params = parse_qs(query)
-    code = response_params['code'][0]
-    return code
+    if "code" not in response_params:
+        raise RuntimeError("No authorization code in pasted URL")
+    return response_params["code"][0]
 
-def get_spotify_access_token(client_id, client_secret, redirect_uri, scope):
-    """ Gets Spotify access and refresh tokens using the authorization code"""
-    code = get_spotify_authorization_code(client_id, redirect_uri, scope)
-    url = 'https://accounts.spotify.com/api/token'
-    auth_header = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
 
-    headers = {
-        'Authorization': f'Basic {auth_header}'
+def get_spotify_authorization_code(client_id, redirect_uri, scope, *, timeout=300):
+    """
+    Open the browser for Spotify login and capture the auth code.
+
+    Prefers a one-shot local HTTP server on the redirect URI (no paste).
+    Falls back to pasting the redirect URL if the port is busy or it times out.
+    """
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    authorize_url = "https://accounts.spotify.com/authorize"
+    params = {
+        "client_id": client_id,
+        "response_type": "code",
+        "redirect_uri": redirect_uri,
+        "scope": scope,
     }
+    url = f"{authorize_url}?{urlencode(params)}"
+
+    parsed = urlparse(redirect_uri)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 8080
+    callback_path = parsed.path or "/callback"
+
+    result = {"code": None, "error": None}
+    done = {"flag": False}
+
+    class CallbackHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            req = urlparse(self.path)
+            if req.path.rstrip("/") != callback_path.rstrip("/"):
+                self.send_response(404)
+                self.end_headers()
+                return
+            q = parse_qs(req.query)
+            if "error" in q:
+                result["error"] = q["error"][0]
+            if "code" in q:
+                result["code"] = q["code"][0]
+            body = (
+                b"<html><body><h1>Spotify authorization complete.</h1>"
+                b"<p>You can close this tab and return to the terminal.</p>"
+                b"</body></html>"
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            done["flag"] = True
+
+        def log_message(self, format, *args):
+            return
+
+    try:
+        server = HTTPServer((host, port), CallbackHandler)
+    except OSError as err:
+        print(
+            f"Could not listen on {host}:{port} ({err}). "
+            "Falling back to paste-the-URL."
+        )
+        webbrowser.open(url)
+        return _paste_redirect_url_for_code()
+
+    print(
+        f"Opening browser for Spotify login.\n"
+        f"Waiting up to {timeout}s for redirect to {redirect_uri} ..."
+    )
+    webbrowser.open(url)
+    server.timeout = 1.0
+    deadline = time.time() + timeout
+    try:
+        while not done["flag"] and time.time() < deadline:
+            server.handle_request()
+    finally:
+        server.server_close()
+
+    if result["code"]:
+        print("Authorization code received via local callback.")
+        return result["code"]
+    if result["error"]:
+        raise RuntimeError(f"Spotify authorization error: {result['error']}")
+
+    print("Timed out waiting for local callback. Falling back to paste-the-URL.")
+    return _paste_redirect_url_for_code()
+
+
+def exchange_spotify_auth_code(client_id, client_secret, redirect_uri, code):
+    """Exchange an auth code for access (+ refresh) tokens. Returns dict or None."""
+    url = "https://accounts.spotify.com/api/token"
+    auth_header = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+    headers = {"Authorization": f"Basic {auth_header}"}
     data = {
-        'grant_type': 'authorization_code',
-        'code': code,
-        'redirect_uri': redirect_uri
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
     }
     try:
-        response = requests.post(url, headers=headers, data=data)
-        response.raise_for_status()  # Raises stored HTTPError, if one occurred
+        response = requests.post(url, headers=headers, data=data, timeout=30)
+        response.raise_for_status()
     except requests.exceptions.HTTPError as err:
         print(f"HTTP error occurred: {err}")
         return None
     except Exception as err:
         print(f"An error occurred: {err}")
         return None
+    return response.json()
 
-    token_data = response.json()
-    access_token = token_data['access_token']
-    refresh_token = token_data['refresh_token']
-    return access_token
+
+def refresh_spotify_access_token(client_id, client_secret, refresh_token):
+    """Use a refresh token to get a new access token. Returns dict or None."""
+    url = "https://accounts.spotify.com/api/token"
+    auth_header = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+    headers = {"Authorization": f"Basic {auth_header}"}
+    data = {
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+    }
+    try:
+        response = requests.post(url, headers=headers, data=data, timeout=30)
+        response.raise_for_status()
+    except Exception as err:
+        print(f"Spotify token refresh failed: {err}")
+        return None
+    return response.json()
+
+
+def get_spotify_access_token(client_id, client_secret, redirect_uri, scope):
+    """Interactive OAuth; returns access token (refresh is available via exchange helper)."""
+    code = get_spotify_authorization_code(client_id, redirect_uri, scope)
+    token_data = exchange_spotify_auth_code(
+        client_id, client_secret, redirect_uri, code
+    )
+    if not token_data:
+        return None
+    return token_data.get("access_token")
 
 # check
 def fetch_spotify_saved_albums(access_token, limit=50, offset=0, retries=3, delay=5):

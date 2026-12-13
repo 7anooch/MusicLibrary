@@ -141,3 +141,7 @@ Added `models` (`Album`/`Artist`/`Track`), `LibraryStore`/`AlbumFilter`, and `Up
 ## Phase 5 note (2026-12-12)
 
 GUI injects `Config` + `LibraryStore`. `update_album_list` builds `AlbumFilter` and uses `list_albums` / `display_tuple` (no inline filter SQL). Spotify playlist OAuth reads from `self.config`. Next: Phase 6 hygiene + parity checklist.
+
+## Phase 6 note (2026-12-12)
+
+Hygiene + parity close-out: fixed `requirements.txt` (dropped invalid `datetime`; documented optional rymscraper), refreshed README/`keys_template`, `export_csv` only runs under `__main__`, removed dead GUI Spotify helpers, raw-string regex cleanup in `db_functions`, added [docs/PARITY.md](docs/PARITY.md). OOP refactor cut complete; deferred: live RYM, star-import cleanup.

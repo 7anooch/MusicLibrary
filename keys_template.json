@@ -1,5 +1,6 @@
 {
   "spotify": {
+    "use": "yes",
     "client_secret": "[your spotify client secret]",
     "client_id": "[your spotify client ID]",
     "redirect_uri": "http://127.0.0.1:8080/callback",
@@ -13,7 +14,7 @@
   "database": {
     "name": "MusicLibrary.db"
   },
-    "scraperapi": {
+  "scraperapi": {
     "key": "[your scraperapi key]",
     "use": "no"
   },
@@ -32,4 +33,3 @@
     "comment2": "If 'singles', 'eps' or 'compilations' are set to 'no', they will be automatically deleted regardless of the criteria above, unless they are saved on spotify. If set to yes, the criteria above will be followed."
   }
 }
-
