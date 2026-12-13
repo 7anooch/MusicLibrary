@@ -6,15 +6,14 @@ from requests.exceptions import ConnectTimeout
 from requests.exceptions import ConnectionError
 from pylast import PyLastError
 from rapidfuzz import fuzz, process
+from config import get_config
 from functions import *
 
-with open('keys.json', 'r') as f:
-    config = json.load(f)
-
-LASTFM_API_KEY = config['lastfm']['api_key']
-LASTFM_SECRET = config['lastfm']['secret']
-LASTFM_USER = config['lastfm']['user']
-db_name = config['database']['name']
+_cfg = get_config()
+LASTFM_API_KEY = _cfg.lastfm_api_key
+LASTFM_SECRET = _cfg.lastfm_secret
+LASTFM_USER = _cfg.lastfm_user
+db_name = _cfg.database_name
 
 
 def update_albums_with_cover_arts(conn, api_key):

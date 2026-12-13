@@ -6,14 +6,12 @@ from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
 from rapidfuzz import fuzz, process 
+from config import get_config
 from lastfm_functions import *
 
-
-with open('keys.json', 'r') as f:
-    config = json.load(f)
-
-db_name = config['database']['name']
-d = discogs_client.Client("MusicLibrary/0.1", user_token=config['discogs']['token'])
+_cfg = get_config()
+db_name = _cfg.database_name
+d = discogs_client.Client("MusicLibrary/0.1", user_token=_cfg.discogs_token)
 MUSICBRAINZ_API_URL = "https://musicbrainz.org/ws/2/"
 
 # NOT CURRENTLY USED

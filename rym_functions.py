@@ -18,16 +18,12 @@ except ImportError:
 	selenium_exceptions = None
 
 
-with open('keys.json', 'r') as f:
-	config = json.load(f)
+from config import get_config
 
-db_name = config['database']['name']
-SCRAPERAPI_KEY = config['scraperapi']['key']
-
-if config['scraperapi']['use'] == 'yes':
-	USE_SCRAPER = True
-else:
-	USE_SCRAPER = False
+_cfg = get_config()
+db_name = _cfg.database_name
+SCRAPERAPI_KEY = _cfg.scraperapi_key
+USE_SCRAPER = _cfg.use_scraperapi
 
 
 USER_AGENTS = [

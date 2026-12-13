@@ -1,47 +1,70 @@
-I hate the fact that spotify won't let you filter by genre, so I made a little tool that builds a local database of your last.fm and spotify data, scrapes genres from RateYourMusic, and then gives you a (currently very buggy) UI that finally lets you filter your music by genre.
+# Music Library
+
+Local library built from Last.fm (and optionally Spotify), with genres from RateYourMusic when available, and a PyQt UI to **filter by genre**.
 
 ![image](https://github.com/7anooch/MusicLibrary/assets/129010989/4306824f-9e66-4c95-a706-8cee3ccfd5b0)
 
+## Documentation
 
-# Installation Instructions for Beginners on Windows
-*on mac/linux just skip steps 1 and 2, and instead of Git Bash you want to use your terminal*
+| Doc | Audience |
+|-----|----------|
+| **[Quickstart](docs/QUICKSTART.md)** | Install, keys, run GUI / updates |
+| **[Architecture](docs/ARCHITECTURE.md)** | Structure after the OOP refactor (Phase 1+) |
+| **[API reference](docs/API.md)** | `Config`, `Database`, entry points |
+| **[AUDIT.md](AUDIT.md)** | What works / breaks on current APIs |
 
-For people unfamiliar with how to use a command line interface, 3 commands are useful: `pwd` (**p**rint **w**orking **d**irectory) tells you which directory (folder) you're in, `ls` lists the files in the directory, and `cd` allows you to **c**hange **d**irectories. So you can navigate between directories with commands like `cd Documents` or `cd ..` to go up a directory.
+## Quick start
 
-**Step 1: Install Python:** https://www.python.org/downloads/windows/
+```bash
+pip install -r requirements.txt
+cp keys_template.json keys.json   # then edit keys.json
+python main.py                    # GUI
+python musiclib.py --update       # database update
+```
 
-- In the installer, make sure to check the box that says "Add Python to PATH" before clicking Install.
+Spotify Developer Dashboard redirect URI must be:
 
-**Step 2: Install Git:** https://gitforwindows.org/
+```text
+http://127.0.0.1:8080/callback
+```
 
-- Make sure to keep the "Git Bash Here" option checked in the installer.
+(not `localhost`). Last.fm **read** APIs currently require Pro on the key owner’s account. RYM scraping is optional; the app continues if it fails.
 
-**Step 3: Download the Software**
+See [Quickstart](docs/QUICKSTART.md) for env vars (`MUSICLIBRARY_KEYS`, `MUSICLIBRARY_DB`) and details.
 
-- Navigate to the folder you want to put the software in, then right click and select “git bash here” (On Mac/Linux, open your terminal and navigate to the folder you want)
-- enter the command `git clone https://github.com/7anooch/MusicLibrary.git
-- enter the command: `./install.sh`
-- Assuming all goes well, it will install a bunch of software. It may ask you to install Visual C++ Build Tools, I’m not sure why. If its unable to install a package, you might be able to find the package directly at https://www.lfd.uci.edu/~gohlke/pythonlibs/ and then install it by using `pip install [package you just downloaded]`
+## Project layout (Phase 1)
 
-**Step 4: Get API Keys**
+```text
+config.py           # Config + get_config()
+database.py         # Database sqlite wrapper
+db_handler.py       # GUI-facing helper over Database
+main.py             # GUI
+musiclib.py         # CLI updates
+functions.py        # update orchestration (legacy procedural)
+db_functions.py     # SQL helpers
+*_functions.py      # Last.fm / Spotify / MusicBrainz / RYM
+docs/               # Quickstart, architecture, API
+```
 
-Ideally, you will need API keys from Spotify, Last.fm and ScraperAPI. The only API key that is strictly necessary is the Last.fm API key, Spotify keys are not strictly necessary, but I do recommend them. ScraperAPI is not necessary, but it helps speed things up.
+## Beginner install (Windows)
 
-- For the Spotify API key, go to the Spotify Developer Dashboard and log in or create an account: https://developer.spotify.com/dashboard/
-- Click on "Create an App" and fill in the necessary information.
-- Once the app is created, you will be able to see the Client ID and Client Secret. These are your API keys. It also lets you set a callback url, set it to http://localhost:8080/callback
-- For the Last.fm API key, go to the Last.fm API account creation page and fill in the necessary information: https://www.last.fm/api/account/create
-- After submitting the form, you will be provided with an API key.
-- You should now have a file in MusicLibrary called keys.json. If you don’t, enter the command `cp keys_template.json keys.json` to create it
-- Open keys.json in a text editor and enter your API keys. Replace "spotify_id" and "spotify_secret" with the Client ID and Client Secret from Spotify, respectively. Replace "lastfm_key" with the API key from Last.fm. Make sure to keep the quotes around the keys.
-- A scraperAPI key is not necessary, but can be helpful. You do not need a discogs API key at this time. Look at the section below that and see if you want to change any parameters.
+On macOS/Linux, skip steps 1–2 and use your normal terminal instead of Git Bash.
 
-You’re all set! Now you can use `python musiclib.py` to start setting up the database, which can take a day or two. You can also use `python main.py`to start the GUI. I recommend running both commands in separate tabs so you can use the GUI while the database setup is still running. When you run `python musiclib.py` after the initial run, it will open up a browser tab to authenticate your spotify api key. It will first go to a spotify link and then redirect to a link that begins with `localhost`, copy that link and paste it in the command line when it asks you for a redirected  link. That’s all!
+1. Install [Python](https://www.python.org/downloads/windows/) (check “Add Python to PATH”).
+2. Install [Git for Windows](https://gitforwindows.org/) (keep “Git Bash Here”).
+3. Clone this repo, then:
 
-A scraperAPI key is optional, but can help a good deal for getting RYM genres. You'll get 5000 free API calls with a new account (which should be enough for most people) and then 1000 API calls a month after that. If using scraperAPI just set your API key in keys.json and set `"use": "yes"`, otherwise it'll use rymscraper which is rather slow to avoid rate limiting from RYM.
+   ```bash
+   ./install.sh
+   cp keys_template.json keys.json
+   ```
 
-Run `python musiclib.py` to set up the database and update it, run `python main.py` for GUI (for now..). The database will update once a day, but you can force it to update at anytime by running `python musiclib.py --update`
+4. Edit `keys.json` with your API keys. Spotify callback: `http://127.0.0.1:8080/callback`.
 
-Setting up the whole thing takes quite a while if you have a lot of scrobbles/saved albums so you'll probably wanna run it and forget about it for a day or so (assuming it doesn't break..) but it should set things up correctly even if you abort it several times in the process. It's really only meant for albums so I try to have it remove singles but it's tricky (is an hour-long song a single?) so I err on the side of caution, so you'll likely want to go through the database and clean stuff up yourself. Last.fm data isn't clean (And neither is Spotify's to an extent) so it can't be helped, though I do try to have it do a bit of cleaning.
+5. Run `python musiclib.py` to build/update the DB (can take a long time) and `python main.py` for the GUI.
 
+ScraperAPI is optional (`scraperapi.use`). Without a working RYM path, genres already in the DB still filter in the UI; new genres may stay empty.
 
+## Status
+
+This branch is an incremental OOP refactor. Phase 1 introduces shared **Config** and **Database**. Pipeline/GUI logic is still mostly in the original function modules and will move into classes in later phases—see [Architecture](docs/ARCHITECTURE.md).

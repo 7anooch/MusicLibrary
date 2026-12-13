@@ -5,25 +5,19 @@ from PyQt5.QtCore import QUrl, Qt, QByteArray, QBuffer, QSize, QIODevice, QTimer
 from PyQt5.QtGui import QPixmap, QImageReader, QIcon, QResizeEvent, QWheelEvent, QDesktopServices, QIntValidator
 from PyQt5.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from db_handler import DatabaseHandler
+from config import get_config
 import db_handler, sqlite3, os, requests, shutil, datetime, json
 import spotipy
 from spotipy.oauth2 import SpotifyOAuth
 from PyQt5.QtWidgets import QInputDialog
 
 
-with open('keys.json', 'r') as f:
-    config = json.load(f)
-
-SPOTIFY_CLIENT_SECRET = config['spotify']['client_secret']
-SPOTIFY_CLIENT_ID = config['spotify']['client_id']
-SPOTIFY_REDIRECT_URI = config['spotify']['redirect_uri']
-SPOTIFY_SCOPE = config['spotify']['scope']
-db_name = config['database']['name']
-
-# Spotify no longer accepts "localhost" aliases; prefer 127.0.0.1.
-if 'localhost' in SPOTIFY_REDIRECT_URI:
-    SPOTIFY_REDIRECT_URI = SPOTIFY_REDIRECT_URI.replace('localhost', '127.0.0.1')
-    print(f"Using Spotify redirect URI: {SPOTIFY_REDIRECT_URI}")
+_cfg = get_config()
+SPOTIFY_CLIENT_SECRET = _cfg.spotify_client_secret
+SPOTIFY_CLIENT_ID = _cfg.spotify_client_id
+SPOTIFY_REDIRECT_URI = _cfg.spotify_redirect_uri
+SPOTIFY_SCOPE = _cfg.spotify_scope
+db_name = _cfg.database_name
 
 class CoverLoader(QRunnable):
     def __init__(self, app, cover_url, album_name, artist_name, signal_handler):

@@ -5,19 +5,16 @@ from urllib.parse import urlencode, urlparse, parse_qs
 from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
-from rapidfuzz import fuzz, process 
+from rapidfuzz import fuzz, process
+from config import get_config
 from functions import *
 
-with open('keys.json', 'r') as f:
-	config = json.load(f)
-
-SPOTIFY_CLIENT_SECRET = config['spotify']['client_secret']
-SPOTIFY_CLIENT_ID = config['spotify']['client_id']
-SPOTIFY_REDIRECT_URI = config['spotify']['redirect_uri']
-if 'localhost' in SPOTIFY_REDIRECT_URI:
-	SPOTIFY_REDIRECT_URI = SPOTIFY_REDIRECT_URI.replace('localhost', '127.0.0.1')
-SPOTIFY_SCOPE = config['spotify']['scope']
-db_name = config['database']['name']
+_cfg = get_config()
+SPOTIFY_CLIENT_SECRET = _cfg.spotify_client_secret
+SPOTIFY_CLIENT_ID = _cfg.spotify_client_id
+SPOTIFY_REDIRECT_URI = _cfg.spotify_redirect_uri
+SPOTIFY_SCOPE = _cfg.spotify_scope
+db_name = _cfg.database_name
 
 
 def get_spotify_authorization_code(client_id, redirect_uri, scope):

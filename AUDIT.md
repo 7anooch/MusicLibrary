@@ -121,3 +121,7 @@ Reading scrobbles/metadata via API now requires the **API key owner** to have La
 - **Guaranteed:** browse/filter existing SQLite library by genre in the GUI; app runs without RYM.
 - **In scope once Phase B Spotify fixes land:** Last.fm `--update` with Pro key; Spotify saved albums + playlist export.
 - **Out of scope for first runnable cut:** fetching new RYM genres (leave empty; provider seam retained).
+
+## Phase 1 note (2026-12-12)
+
+Introduced `config.Config` / `get_config()` and `database.Database`; entry points and modules read settings through Config. Docs: `docs/QUICKSTART.md`, `docs/ARCHITECTURE.md`, `docs/API.md`. Pipeline SQL still procedural — next phase is GenreProvider.

@@ -8,33 +8,27 @@ from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
 from rapidfuzz import fuzz, process
+from config import get_config
 from lastfm_functions import *
 from musicbrainz_functions import *
 from spotify_functions import *
 from rym_functions import *
 from db_functions import *
 
-with open('keys.json', 'r') as f:
-    config = json.load(f)
-
-SPOTIFY_CLIENT_SECRET = config['spotify']['client_secret']
-SPOTIFY_CLIENT_ID = config['spotify']['client_id']
-LASTFM_API_KEY = config['lastfm']['api_key']
-LASTFM_SECRET = config['lastfm']['secret']
-LASTFM_USER = config['lastfm']['user']
-SPOTIFY_REDIRECT_URI = config['spotify']['redirect_uri']
-if 'localhost' in SPOTIFY_REDIRECT_URI:
-    SPOTIFY_REDIRECT_URI = SPOTIFY_REDIRECT_URI.replace('localhost', '127.0.0.1')
-SPOTIFY_SCOPE = config['spotify']['scope']
-db_name = config['database']['name']
-d = discogs_client.Client("MusicLibrary/0.1", user_token=config['discogs']['token'])  # Replace with your API key
-SCRAPERAPI_KEY = config['scraperapi']['key']
+_cfg = get_config()
+SPOTIFY_CLIENT_SECRET = _cfg.spotify_client_secret
+SPOTIFY_CLIENT_ID = _cfg.spotify_client_id
+LASTFM_API_KEY = _cfg.lastfm_api_key
+LASTFM_SECRET = _cfg.lastfm_secret
+LASTFM_USER = _cfg.lastfm_user
+SPOTIFY_REDIRECT_URI = _cfg.spotify_redirect_uri
+SPOTIFY_SCOPE = _cfg.spotify_scope
+db_name = _cfg.database_name
+d = discogs_client.Client("MusicLibrary/0.1", user_token=_cfg.discogs_token)
+SCRAPERAPI_KEY = _cfg.scraperapi_key
 MUSICBRAINZ_API_URL = "https://musicbrainz.org/ws/2/"
-
-if config['spotify']['use'] == 'yes':
-    use_spotify = True
-elif config['spotify']['use'] == 'no':
-    use_spotify = False
+use_spotify = _cfg.use_spotify
+USE_SCRAPER = _cfg.use_scraperapi
 
 # if SPOTIFY_CLIENT_ID == "[your spotify client ID]" and SPOTIFY_CLIENT_SECRET == "[your spotify client secret]":
 #     use_spotify = False
