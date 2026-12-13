@@ -5,9 +5,17 @@ from bs4 import BeautifulSoup
 from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
-from rymscraper import rymscraper
-from rapidfuzz import fuzz, process 
-import selenium.common.exceptions
+from rapidfuzz import fuzz, process
+
+try:
+	from rymscraper import rymscraper
+except ImportError:
+	rymscraper = None
+
+try:
+	import selenium.common.exceptions as selenium_exceptions
+except ImportError:
+	selenium_exceptions = None
 
 
 with open('keys.json', 'r') as f:
@@ -55,41 +63,41 @@ referers = [
 ]
 
 def get_genres_from_rym(rym_url, use_scraperapi=True):
-	""" Fetches genres from RateYourMusic using given RYM URL"""
+	""" Fetches genres from RateYourMusic using given RYM URL. Returns None on failure."""
 	headers = {
 		"User-Agent": random.choice(USER_AGENTS),
 		"Referer": random.choice(referers)
 	}
 
 	if use_scraperapi:
-		# Build the ScraperAPI URL
 		url = f"http://api.scraperapi.com?api_key={SCRAPERAPI_KEY}&url={rym_url}"
 	else:
 		url = rym_url
 
 	try:
-		response = requests.get(url, headers=headers)
+		response = requests.get(url, headers=headers, timeout=60)
 		if response.status_code != 200:
-			print(f"Error fetching RYM page: {rym_url}")
+			print(f"Error fetching RYM page ({response.status_code}): {rym_url}")
 			return None
-	except ConnectionError as e:
+	except (ConnectionError, requests.exceptions.RequestException) as e:
 		print(f"Connection error occurred: {e}")
+		return None
 
 	soup = BeautifulSoup(response.text, 'html.parser')
-
-	# Extract primary and secondary genres
 	primary_genres = [elem.get_text(strip=True) for elem in soup.select(".release_pri_genres a.genre")]
 	secondary_genres = [elem.get_text(strip=True) for elem in soup.select(".release_sec_genres a.genre")]
-
 	genres = primary_genres + secondary_genres
-	return ", ".join(genres) if genres else False
+	return ", ".join(genres) if genres else None
 
 def get_rym_genres(artist_name, album_name, network, retry_attempts=3, retry_delay=5):
-	""" Gets genres for an album from RateYourMusic"""
+	""" Gets genres for an album from RateYourMusic via rymscraper. Returns None on failure."""
+	if network is None:
+		return None
+
 	search_query = f"{artist_name} - {album_name}"
 	if not artist_name or not album_name:
 		print(f"Invalid input: artist_name='{artist_name}', album_name='{album_name}'")
-		return None 
+		return None
 
 	for attempt in range(retry_attempts):
 		try:
@@ -98,31 +106,30 @@ def get_rym_genres(artist_name, album_name, network, retry_attempts=3, retry_del
 				print(f"Failed to get album infos for {artist_name} - {album_name}. Skipping...")
 				return None
 
-
 			if "Genres" in album_infos:
 				genres = album_infos["Genres"]
-				genres = genres.replace('\n', ', ')  # Replace line breaks with a comma and space
+				genres = genres.replace('\n', ', ')
 				return genres
-			else:
-				print(f"No 'Genres' found in album info for {artist_name} - {album_name}")
-				return None
+			print(f"No 'Genres' found in album info for {artist_name} - {album_name}")
+			return None
 
-		except AttributeError as e:
-			print(f"AttributeError occurred while fetching RYM genres for {artist_name} - {album_name}: {e}")
+		except (AttributeError, IndexError, TypeError) as e:
+			print(f"{type(e).__name__} while fetching RYM genres for {artist_name} - {album_name}: {e}")
 			return None
-		except IndexError as e:
-			print(f"IndexError occurred while fetching RYM genres for {artist_name} - {album_name}: {e}")
-			return None
-		except TypeError as e:
-			print(f"TypeError occurred while fetching RYM genres for {artist_name} - {album_name}: {e}")
-			return None
-		except selenium.common.exceptions.WebDriverException as e:
-			if attempt < retry_attempts - 1:
-				print(f"Attempt {attempt+1} of {retry_attempts} failed with WebDriverException: {e}. Retrying in {retry_delay} seconds...")
+		except Exception as e:
+			is_webdriver = (
+				selenium_exceptions is not None
+				and isinstance(e, selenium_exceptions.WebDriverException)
+			)
+			if is_webdriver and attempt < retry_attempts - 1:
+				print(
+					f"Attempt {attempt+1} of {retry_attempts} failed with WebDriverException: {e}. "
+					f"Retrying in {retry_delay} seconds..."
+				)
 				time.sleep(retry_delay)
-			else:
-				print(f"All attempts failed for {artist_name} - {album_name}. Please check your network connection and ensure rateyourmusic.com is online.")
-				return None
+				continue
+			print(f"Error fetching RYM genres for {artist_name} - {album_name}: {e}")
+			return None
 
 
 # NOT CURRENTLY USED
@@ -146,57 +153,95 @@ def search_album_on_rym(artist, album_title):
 	return "https://rateyourmusic.com" + album_page_url
 
 def update_rym_genres(conn, use_scraperapi=False):
-	""" Updates albums with RYM genres if not already set"""
-	if use_scraperapi == True:
-		print("using scraperAPI")
-	cursor = conn.cursor()
+	"""Updates albums with RYM genres when possible.
 
+	Skip-on-failure: missing rymscraper, scraper errors, or blocked RYM pages leave
+	genre empty and do not abort the rest of the update pipeline.
+	"""
+	try:
+		_update_rym_genres_inner(conn, use_scraperapi=use_scraperapi)
+	except Exception as e:
+		print(f"RYM genre update skipped due to error: {e}")
+		print("Continuing without new RYM genres.")
+
+
+def _update_rym_genres_inner(conn, use_scraperapi=False):
+	cursor = conn.cursor()
 	skipped_albums_file = "skipped_albums.txt"
 	skipped_albums = load_skipped_albums_list(skipped_albums_file)
-	cursor.execute("SELECT album_name, artist_name, release_type, album_id, num_tracks FROM albums WHERE genre IS NULL OR genre = '' ")
+	cursor.execute(
+		"SELECT album_name, artist_name, release_type, album_id, num_tracks "
+		"FROM albums WHERE genre IS NULL OR genre = '' "
+	)
 	albums = cursor.fetchall()
-	network = rymscraper.RymNetwork(headless=True)
+	if not albums:
+		print("No albums missing genres; skipping RYM update.")
+		return
+
+	network = None
+	if use_scraperapi:
+		print("using scraperAPI for RYM (failures will leave genres empty)")
+	else:
+		if rymscraper is None:
+			print(
+				"rymscraper is not installed or failed to import; "
+				"leaving missing RYM genres empty and continuing."
+			)
+			return
+		try:
+			network = rymscraper.RymNetwork(headless=True)
+		except Exception as e:
+			print(f"Could not start rymscraper network ({e}); skipping RYM genre update.")
+			return
 
 	x = 1
-	for album in albums:
-		album_name, artist_name, release_type, album_id, num_tracks = album
+	try:
+		for album in albums:
+			album_name, artist_name, release_type, album_id, num_tracks = album
 
-		if (artist_name, album_name) in skipped_albums:
-			continue
-		elif album_name == '':
-			continue
-
-		if x % 4 == 0 and use_scraperapi==False:
-			time.sleep(15)
-		x += 1
-
-		rym_url_dashes, rym_url_underscores = generate_rym_url(conn, artist_name, album_name, release_type, album_id, num_tracks)
-		
-		if use_scraperapi:
-			try:
-				genres = get_genres_from_rym(rym_url_dashes, use_scraperapi=True)
-				if not genres:
-					genres = get_genres_from_rym(rym_url_underscores, use_scraperapi=True)
-			except requests.exceptions.ConnectTimeout:
-				print(f"Timeout when trying to get genres for {artist_name} - {album_name}")
+			if (artist_name, album_name) in skipped_albums:
 				continue
-		else:
-			genres = get_rym_genres(artist_name, album_name, network)
+			if album_name == '':
+				continue
 
-		if genres:
-			cursor.execute("UPDATE albums SET genre=? WHERE album_name=? AND artist_name=?", (genres, album_name, artist_name))
-			conn.commit()
-			print(f"Updated RYM genres for {artist_name} - {album_name}: {genres}")
-		elif use_scraperapi==False:
-			skipped_albums.add((artist_name, album_name))
-			save_skipped_albums_list(skipped_albums_file, skipped_albums)
-		else:
-			print(f"Couldn't fetch RYM genres for {artist_name} - {album_name}")
-			skipped_albums.add((artist_name, album_name))
-			save_skipped_albums_list(skipped_albums_file, skipped_albums)
+			if x % 4 == 0 and not use_scraperapi:
+				time.sleep(15)
+			x += 1
 
-	network.browser.close()
-	network.browser.quit()
+			rym_url_dashes, rym_url_underscores = generate_rym_url(
+				conn, artist_name, album_name, release_type, album_id, num_tracks
+			)
+
+			genres = None
+			if use_scraperapi:
+				try:
+					genres = get_genres_from_rym(rym_url_dashes, use_scraperapi=True)
+					if not genres:
+						genres = get_genres_from_rym(rym_url_underscores, use_scraperapi=True)
+				except requests.exceptions.RequestException as e:
+					print(f"Request error for {artist_name} - {album_name}: {e}")
+					continue
+			else:
+				genres = get_rym_genres(artist_name, album_name, network)
+
+			if genres:
+				cursor.execute(
+					"UPDATE albums SET genre=? WHERE album_name=? AND artist_name=?",
+					(genres, album_name, artist_name),
+				)
+				conn.commit()
+				print(f"Updated RYM genres for {artist_name} - {album_name}: {genres}")
+			else:
+				print(f"Couldn't fetch RYM genres for {artist_name} - {album_name}; leaving empty.")
+				skipped_albums.add((artist_name, album_name))
+				save_skipped_albums_list(skipped_albums_file, skipped_albums)
+	finally:
+		if network is not None:
+			try:
+				network.browser.close()
+				network.browser.quit()
+			except Exception:
+				pass
 
 
 def generate_rym_url(conn, artist, album_title, release_type, album_id, num_tracks):

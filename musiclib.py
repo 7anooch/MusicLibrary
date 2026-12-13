@@ -21,6 +21,8 @@ LASTFM_API_KEY = config['lastfm']['api_key']
 LASTFM_SECRET = config['lastfm']['secret']
 LASTFM_USER = config['lastfm']['user']
 SPOTIFY_REDIRECT_URI = config['spotify']['redirect_uri']
+if 'localhost' in SPOTIFY_REDIRECT_URI:
+    SPOTIFY_REDIRECT_URI = SPOTIFY_REDIRECT_URI.replace('localhost', '127.0.0.1')
 SPOTIFY_SCOPE = config['spotify']['scope']
 db_name = config['database']['name']
 SCRAPERAPI_KEY = config['scraperapi']['key']

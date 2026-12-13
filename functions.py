@@ -7,9 +7,7 @@ from bs4 import BeautifulSoup
 from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
-from rymscraper import rymscraper, RymUrl
-from rapidfuzz import fuzz, process 
-import selenium.common.exceptions
+from rapidfuzz import fuzz, process
 from lastfm_functions import *
 from musicbrainz_functions import *
 from spotify_functions import *
@@ -25,6 +23,8 @@ LASTFM_API_KEY = config['lastfm']['api_key']
 LASTFM_SECRET = config['lastfm']['secret']
 LASTFM_USER = config['lastfm']['user']
 SPOTIFY_REDIRECT_URI = config['spotify']['redirect_uri']
+if 'localhost' in SPOTIFY_REDIRECT_URI:
+    SPOTIFY_REDIRECT_URI = SPOTIFY_REDIRECT_URI.replace('localhost', '127.0.0.1')
 SPOTIFY_SCOPE = config['spotify']['scope']
 db_name = config['database']['name']
 d = discogs_client.Client("MusicLibrary/0.1", user_token=config['discogs']['token'])  # Replace with your API key

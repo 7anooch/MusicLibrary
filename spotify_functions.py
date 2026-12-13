@@ -14,6 +14,8 @@ with open('keys.json', 'r') as f:
 SPOTIFY_CLIENT_SECRET = config['spotify']['client_secret']
 SPOTIFY_CLIENT_ID = config['spotify']['client_id']
 SPOTIFY_REDIRECT_URI = config['spotify']['redirect_uri']
+if 'localhost' in SPOTIFY_REDIRECT_URI:
+	SPOTIFY_REDIRECT_URI = SPOTIFY_REDIRECT_URI.replace('localhost', '127.0.0.1')
 SPOTIFY_SCOPE = config['spotify']['scope']
 db_name = config['database']['name']
 

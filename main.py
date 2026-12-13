@@ -20,7 +20,10 @@ SPOTIFY_REDIRECT_URI = config['spotify']['redirect_uri']
 SPOTIFY_SCOPE = config['spotify']['scope']
 db_name = config['database']['name']
 
-SPOTIFY_REDIRECT_URI = 'http://localhost:8080/callback'
+# Spotify no longer accepts "localhost" aliases; prefer 127.0.0.1.
+if 'localhost' in SPOTIFY_REDIRECT_URI:
+    SPOTIFY_REDIRECT_URI = SPOTIFY_REDIRECT_URI.replace('localhost', '127.0.0.1')
+    print(f"Using Spotify redirect URI: {SPOTIFY_REDIRECT_URI}")
 
 class CoverLoader(QRunnable):
     def __init__(self, app, cover_url, album_name, artist_name, signal_handler):
@@ -243,7 +246,8 @@ class MusicLibraryApp(QWidget):
 
 
     def create_spotify_playlist(token, user_id, playlist_name):
-        url = f"https://api.spotify.com/v1/users/{user_id}/playlists"
+        # POST /users/{id}/playlists was removed; use /me/playlists.
+        url = "https://api.spotify.com/v1/me/playlists"
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json"
@@ -260,7 +264,7 @@ class MusicLibraryApp(QWidget):
             return None
 
     def add_albums_to_spotify_playlist(token, playlist_id, album_uris):
-        url = f"https://api.spotify.com/v1/playlists/{playlist_id}/tracks"
+        url = f"https://api.spotify.com/v1/playlists/{playlist_id}/items"
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json"
@@ -271,7 +275,7 @@ class MusicLibraryApp(QWidget):
 
         response = requests.post(url, headers=headers, data=json.dumps(data))
 
-        return response.status_code == 201
+        return response.status_code in (200, 201)
 
     def get_album_uris_from_current_album_list(self):
         album_uris = []
@@ -494,19 +498,24 @@ class MusicLibraryApp(QWidget):
         if not ok or not playlist_name:
             return
 
-       # Create a Spotify API client with the appropriate credentials and scope
+        # Create a Spotify API client with the appropriate credentials and scope
         sp = spotipy.Spotify(auth_manager=SpotifyOAuth(client_id=SPOTIFY_CLIENT_ID,
                                                         client_secret=SPOTIFY_CLIENT_SECRET,
                                                         redirect_uri=SPOTIFY_REDIRECT_URI,
                                                         scope="playlist-modify-public"))
 
-        # Get the user's ID
-        user_id = sp.current_user()["id"]
+        # Create playlist via /me/playlists (user_playlist_create still hits removed /users/{id}/playlists).
+        playlist = sp._post(
+            "me/playlists",
+            payload={
+                "name": playlist_name,
+                "public": True,
+                "collaborative": False,
+                "description": "Playlist created by my Music Library App",
+            },
+        )
 
-        # Create a new playlist
-        playlist = sp.user_playlist_create(user_id, playlist_name, public=True, collaborative=False, description="Playlist created by my Music Library App")
-
-       # Get the album URIs from the current list
+        # Get the album URIs from the current list
         album_uris = self.get_album_uris_from_current_album_list()
 
         # Add the album tracks to the playlist

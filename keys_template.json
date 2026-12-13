@@ -2,8 +2,8 @@
   "spotify": {
     "client_secret": "[your spotify client secret]",
     "client_id": "[your spotify client ID]",
-    "redirect_uri": "http://localhost:8080/callback",
-    "scope": "user-top-read user-library-read"
+    "redirect_uri": "http://127.0.0.1:8080/callback",
+    "scope": "user-top-read user-library-read playlist-modify-public"
   },
   "lastfm": {
     "api_key": "[your last.fm API key]",
