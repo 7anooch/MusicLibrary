@@ -150,3 +150,7 @@ Hygiene + parity close-out: fixed `requirements.txt` (dropped invalid `datetime`
 ## Structure cleanup note (2026-12-13)
 
 Moved code into `musiclibrary/` package; merged client façades with former `*_functions` modules (`lastfm` / `spotify` / `musicbrainz`); renamed `functions`→`update`, `db_functions`→`db`, `rym_functions`→`rym`; GUI under `musiclibrary.gui`. Explicit imports replace circular star-imports / `_pull_sibling_exports`. Root keeps thin `main.py` / `musiclib.py` entries.
+
+## db package split (2026-12-13)
+
+Split monolithic `musiclibrary/db.py` into `musiclibrary/db/` (`core`, `albums`, `artists`, `cleanup`, `text`, `import_csv`) with `__init__.py` re-exports so `from musiclibrary.db import …` stays stable.

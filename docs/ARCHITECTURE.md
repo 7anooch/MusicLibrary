@@ -20,7 +20,7 @@ Current structure after the OOP refactor and **structure cleanup** (`musiclibrar
 | [`musiclibrary/genres.py`](../musiclibrary/genres.py) | `GenreProvider` factory |
 | [`musiclibrary/pipeline.py`](../musiclibrary/pipeline.py) | `UpdatePipeline` |
 | [`musiclibrary/update.py`](../musiclibrary/update.py) | Update orchestration |
-| [`musiclibrary/db.py`](../musiclibrary/db.py) | SQL helpers |
+| [`musiclibrary/db/`](../musiclibrary/db/) | SQL helpers package (`core`, `albums`, `artists`, `cleanup`, `text`, `import_csv`) |
 | [`musiclibrary/lastfm.py`](../musiclibrary/lastfm.py) | `LastFmClient` + ops |
 | [`musiclibrary/spotify.py`](../musiclibrary/spotify.py) | `SpotifyClient` + ops |
 | [`musiclibrary/musicbrainz.py`](../musiclibrary/musicbrainz.py) | `MusicBrainzClient` + ops |

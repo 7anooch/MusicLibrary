@@ -47,7 +47,7 @@ musiclibrary/
   genres.py             # GenreProvider
   pipeline.py           # UpdatePipeline
   update.py             # update orchestration
-  db.py                 # SQL helpers
+  db/                   # SQL helpers (core, albums, artists, cleanup, text, import_csv)
   lastfm.py             # LastFmClient + Last.fm ops
   spotify.py            # SpotifyClient + Spotify ops
   musicbrainz.py        # MusicBrainzClient + MB/Discogs ops
