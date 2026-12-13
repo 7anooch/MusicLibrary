@@ -1,0 +1,7 @@
+.cache
+.DS_Store
+keys.json
+MusicLibrary.db
+__pycache__/*
+agent_log/
+cache/
