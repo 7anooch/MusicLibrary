@@ -6,6 +6,7 @@ from requests.exceptions import ConnectTimeout
 from requests.exceptions import ConnectionError
 from pylast import PyLastError
 from rapidfuzz import fuzz, process
+from musiclibrary.paths import log_file
 from musiclibrary.config import Config, get_config
 from musiclibrary.db import remove_special_editions
 from typing import Any, Optional
@@ -78,7 +79,7 @@ def update_albums_with_cover_arts(conn, api_key):
     counter = 0
 
     try:
-        with open('missing_cover_arts.txt', 'r') as file:
+        with open(log_file("missing_cover_arts.txt"), 'r') as file:
             missing_cover_arts = file.read().splitlines()
     except:
         pass
@@ -97,11 +98,11 @@ def update_albums_with_cover_arts(conn, api_key):
             missing_cover_arts.append(full_album_name)
 
         if counter % 15 ==0:
-            with open('missing_cover_arts.txt', 'w') as file:
+            with open(log_file("missing_cover_arts.txt"), 'w') as file:
                 for album in missing_cover_arts:
                     file.write(f"{album}\n")
 
-    with open('missing_cover_arts.txt', 'w') as file:
+    with open(log_file("missing_cover_arts.txt"), 'w') as file:
         for album in missing_cover_arts:
             file.write(f"{album}\n")
 
@@ -126,8 +127,8 @@ def update_artists_with_images(conn):
     cursor = conn.cursor()
 
     # Check if the file exists. If it does, read it. Otherwise, create an empty list.
-    if os.path.exists('unfound_artist_images.txt'):
-        with open('unfound_artist_images.txt', 'r') as f:
+    if os.path.exists(log_file("unfound_artist_images.txt")):
+        with open(log_file("unfound_artist_images.txt"), 'r') as f:
             existing_artists = f.read().splitlines()
     else:
         existing_artists = []
@@ -143,7 +144,7 @@ def update_artists_with_images(conn):
         counter += 1
         if artist_name:  # Check if the artist_name is not None
             if counter % 15 == 0:
-                with open('unfound_artist_images.txt', 'a') as f:
+                with open(log_file("unfound_artist_images.txt"), 'a') as f:
                     for artist in not_found_artists:
                         f.write(f"{artist}\n")
                 conn.commit()
@@ -163,7 +164,7 @@ def update_artists_with_images(conn):
             print("Artist name is None")
 
     # Write to the file in append mode once after all artists have been processed
-    with open('unfound_artist_images.txt', 'a') as f:
+    with open(log_file("unfound_artist_images.txt"), 'a') as f:
         for artist in not_found_artists:
             f.write(f"{artist}\n")
 
@@ -171,7 +172,7 @@ def update_artists_with_images(conn):
 
 
     # Write the list of not found artists to a text file
-    with open("not_found_artists.txt", "w") as f:
+    with open(log_file("not_found_artists.txt"), "w") as f:
         for artist in not_found_artists:
             f.write(artist + "\n")
 
@@ -325,7 +326,7 @@ def update_albums_with_lastfm_release_years(conn, lastfm_api_key):
     missing_counter = 0
 
     try:
-        with open("missing_release_years.txt", "r") as file:
+        with open(log_file("missing_release_years.txt"), "r") as file:
             missing_release_years = file.read().splitlines()
     except:
         pass
@@ -345,11 +346,11 @@ def update_albums_with_lastfm_release_years(conn, lastfm_api_key):
             print(f"No release year found for {album_name}")
             missing_release_years.append(f"{artist_name} - {album_name}")
         if missing_counter % 15 == 0:
-            with open("missing_release_years.txt", "w") as file:
+            with open(log_file("missing_release_years.txt"), "w") as file:
                 for album in missing_release_years: 
                     file.write(f"{album}\n")
 
-    with open("missing_release_years.txt", "w") as file:
+    with open(log_file("missing_release_years.txt"), "w") as file:
         for album in missing_release_years: 
             file.write(f"{album}\n")
 

@@ -14,6 +14,7 @@ from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
 from rapidfuzz import fuzz, process
+from musiclibrary.paths import log_file
 from musiclibrary.config import Config, get_config
 from musiclibrary.db import insert_new_saved_albums
 
@@ -532,8 +533,8 @@ def update_artist_and_album_urls(conn, spotify_token):
 
     headers = {'Authorization': f'Bearer {spotify_token}'}
 
-    missing_artists = read_file('missing_artists.txt')
-    missing_albums = read_file('missing_albums.txt')
+    missing_artists = read_file(log_file("missing_artists.txt"))
+    missing_albums = read_file(log_file("missing_albums.txt"))
 
     for x, (artist_id, artist_name, _) in enumerate(artists):
         if artist_name in missing_artists:
@@ -542,7 +543,7 @@ def update_artist_and_album_urls(conn, spotify_token):
         if x % 25 == 0:
             conn.commit()
 
-    write_file('missing_artists.txt', missing_artists)
+    write_file(log_file("missing_artists.txt"), missing_artists)
 
     cursor.execute("SELECT album_id, artist_name, album_name, spotify_url FROM albums WHERE spotify_url IS NULL")
     albums = cursor.fetchall()
@@ -554,7 +555,7 @@ def update_artist_and_album_urls(conn, spotify_token):
         if x % 25 == 0:
             conn.commit()
 
-    write_file('missing_albums.txt', missing_albums)
+    write_file(log_file("missing_albums.txt"), missing_albums)
 
     conn.commit()
     print("Updated artist and album URLs and IDs.")
@@ -638,13 +639,13 @@ def update_spotify_data(conn, spotify_token):
 	missing_albums = []
 
 	try:
-		with open('missing_artists_spotify_data.txt', 'r') as file:
+		with open(log_file("missing_artists_spotify_data.txt"), 'r') as file:
 			missing_artists = file.read().splitlines()
 	except:
 		pass
 
 	try:
-		with open('missing_albums_spotify_data.txt', 'r') as file:
+		with open(log_file("missing_albums_spotify_data.txt"), 'r') as file:
 			missing_albums = file.read().splitlines()
 	except:
 		pass
@@ -683,7 +684,7 @@ def update_spotify_data(conn, spotify_token):
 			missing_artists.append(artist_name)
 		x += 1    
 
-	with open('missing_artists_spotify_data.txt', 'w') as file:
+	with open(log_file("missing_artists_spotify_data.txt"), 'w') as file:
 		for artist in missing_artists:
 			file.write(f"{artist}\n")
 
@@ -723,7 +724,7 @@ def update_spotify_data(conn, spotify_token):
 				missing_albums_counter += 1  # increment counter when an album is added
 				# check if counter is a multiple of 10
 				if missing_albums_counter % 10 == 0:
-					with open('missing_albums_spotify_data.txt', 'w') as file:
+					with open(log_file("missing_albums_spotify_data.txt"), 'w') as file:
 						for album in missing_albums:
 							file.write(f"{album}\n")
 
@@ -746,7 +747,7 @@ def update_spotify_data(conn, spotify_token):
 			missing_albums.append(album_name)
 		x += 1 
 
-	with open('missing_albums_spotify_data.txt', 'w') as file:
+	with open(log_file("missing_albums_spotify_data.txt"), 'w') as file:
 		for album in missing_albums:
 			file.write(f"{album}\n")
 

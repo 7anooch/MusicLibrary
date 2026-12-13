@@ -3,6 +3,7 @@ from bs4 import BeautifulSoup
 from urllib.parse import quote_plus
 from rapidfuzz import fuzz, process
 
+from musiclibrary.paths import log_file
 from musiclibrary.config import get_config
 from musiclibrary.genres import (
 	NullGenreProvider,
@@ -73,7 +74,7 @@ def update_rym_genres(conn, use_scraperapi=False, provider=None):
 
 def _update_rym_genres_inner(conn, use_scraperapi=False, provider=None):
 	cursor = conn.cursor()
-	skipped_albums_file = "skipped_albums.txt"
+	skipped_albums_file = log_file("skipped_albums.txt")
 	skipped_albums = load_skipped_albums_list(skipped_albums_file)
 	cursor.execute(
 		"SELECT album_name, artist_name, release_type, album_id, num_tracks "

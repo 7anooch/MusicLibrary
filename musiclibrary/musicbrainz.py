@@ -13,6 +13,7 @@ from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
 from rapidfuzz import fuzz, process
+from musiclibrary.paths import log_file
 from musiclibrary.config import Config, get_config
 
 _cfg = get_config()
@@ -168,14 +169,14 @@ def update_albums_with_release_years(conn):
             print(f"No release year found for {album_name}")
             missing_release_years.append(f"{artist_name} - {album_name}")
 
-    with open("missing_release_years.txt", "w") as file:
+    with open(log_file("missing_release_years.txt"), "w") as file:
         file.write("\n".join(missing_release_years))
 
     conn.commit()
 
 def search_release_mbid(artist_name, album_name, max_retries=3):
     """ Searches for MusicBrainz release MBID using artist and album names """
-    with open("missing_mbid.txt", "a+") as missing_file:
+    with open(log_file("missing_mbid.txt"), "a+") as missing_file:
         missing_file.seek(0)
         missing_entries = missing_file.readlines()
         entry = f"{artist_name} - {album_name}\n"
@@ -205,7 +206,7 @@ def search_release_mbid(artist_name, album_name, max_retries=3):
                     break
                 else:
                     print(f"Couldn't find MBID for {artist_name} - {album_name}, added to missing_mbid.txt")
-                    with open("missing_mbid.txt", "a") as missing_file:
+                    with open(log_file("missing_mbid.txt"), "a") as missing_file:
                         missing_file.write(entry)
                     return None  # add this line to exit the function if no releases were found
         except (requests.exceptions.ConnectTimeout, requests.exceptions.RequestException):
@@ -260,7 +261,7 @@ def update_release_info(conn):
     album_count = 0
 
     try:
-        with open('error_album_ids.txt', 'r') as f:
+        with open(log_file("error_album_ids.txt"), 'r') as f:
             error_album_ids = [int(id) for id in f.read().splitlines()]
     except FileNotFoundError:
         error_album_ids = []
@@ -312,7 +313,7 @@ def update_release_info(conn):
                 print(f"Committed updates for {update_count} albums.")
 
             if album_count % 25 == 0:
-                with open('error_album_ids.txt', 'w') as f:
+                with open(log_file("error_album_ids.txt"), 'w') as f:
                     for album_id in error_album_ids:
                         f.write("%d\n" % album_id)
 
@@ -320,7 +321,7 @@ def update_release_info(conn):
             print(f"Response error with album {album_id}, MBID {mbid}: {err}")
             error_album_ids.append(album_id)
             if album_count % 25 == 0:
-                with open('error_album_ids.txt', 'w') as f:
+                with open(log_file("error_album_ids.txt"), 'w') as f:
                     for album_id in error_album_ids:
                         f.write("%d\n" % album_id)
 
@@ -328,12 +329,12 @@ def update_release_info(conn):
             print(f"Error fetching release info for album {album_id}: {e}")
             error_album_ids.append(album_id)
             if album_count % 25 == 0:
-                with open('error_album_ids.txt', 'w') as f:
+                with open(log_file("error_album_ids.txt"), 'w') as f:
                     for album_id in error_album_ids:
                         f.write("%d\n" % album_id)
 
 
-    with open('error_album_ids.txt', 'w') as f:
+    with open(log_file("error_album_ids.txt"), 'w') as f:
         for album_id in error_album_ids:
             f.write("%d\n" % album_id)
 
