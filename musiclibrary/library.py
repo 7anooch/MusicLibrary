@@ -7,9 +7,9 @@ import datetime
 from dataclasses import dataclass, field
 from typing import Any, List, Optional, Sequence
 
-from config import Config, get_config
-from database import Database
-from models import Album, Artist, Track, albums_from_rows
+from musiclibrary.config import Config, get_config
+from musiclibrary.database import Database
+from musiclibrary.models import Album, Artist, Track, albums_from_rows
 
 
 @dataclass

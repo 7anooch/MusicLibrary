@@ -145,3 +145,8 @@ GUI injects `Config` + `LibraryStore`. `update_album_list` builds `AlbumFilter` 
 ## Phase 6 note (2026-12-12)
 
 Hygiene + parity close-out: fixed `requirements.txt` (dropped invalid `datetime`; documented optional rymscraper), refreshed README/`keys_template`, `export_csv` only runs under `__main__`, removed dead GUI Spotify helpers, raw-string regex cleanup in `db_functions`, added [docs/PARITY.md](docs/PARITY.md). OOP refactor cut complete; deferred: live RYM, star-import cleanup.
+
+
+## Structure cleanup note (2026-12-13)
+
+Moved code into `musiclibrary/` package; merged client façades with former `*_functions` modules (`lastfm` / `spotify` / `musicbrainz`); renamed `functions`→`update`, `db_functions`→`db`, `rym_functions`→`rym`; GUI under `musiclibrary.gui`. Explicit imports replace circular star-imports / `_pull_sibling_exports`. Root keeps thin `main.py` / `musiclib.py` entries.

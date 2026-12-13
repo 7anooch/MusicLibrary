@@ -9,7 +9,7 @@ Local library built from Last.fm (and optionally Spotify), with genres from Rate
 | Doc | Audience |
 |-----|----------|
 | **[Quickstart](docs/QUICKSTART.md)** | Install, keys, run GUI / updates |
-| **[Architecture](docs/ARCHITECTURE.md)** | Structure after the OOP refactor |
+| **[Architecture](docs/ARCHITECTURE.md)** | Package layout and runtime flow |
 | **[API reference](docs/API.md)** | `Config`, `Database`, clients, store, pipeline |
 | **[Parity checklist](docs/PARITY.md)** | Smoke tests vs baseline |
 | **[AUDIT.md](AUDIT.md)** | What works / breaks on current APIs |
@@ -36,21 +36,26 @@ See [Quickstart](docs/QUICKSTART.md) for env vars (`MUSICLIBRARY_KEYS`, `MUSICLI
 ## Project layout
 
 ```text
-config.py           # Config + get_config()
-database.py         # Database sqlite wrapper
-genres.py           # GenreProvider (ScraperAPI / rymscraper / null)
-models.py           # Album / Artist / Track dataclasses
-library.py          # LibraryStore + AlbumFilter
-pipeline.py         # UpdatePipeline (wraps functions.main)
-lastfm.py           # LastFmClient
-spotify.py          # SpotifyClient
-musicbrainz.py      # MusicBrainzClient
-db_handler.py       # GUI-facing helper over Database
-main.py             # GUI
-musiclib.py         # CLI updates
-functions.py        # update orchestration (legacy procedural)
-*_functions.py      # Last.fm / Spotify / MusicBrainz / RYM helpers
-docs/               # Quickstart, architecture, API, parity
+main.py                 # GUI entry
+musiclib.py             # CLI update entry
+export_csv.py           # optional TSV export CLI
+musiclibrary/
+  config.py             # Config + get_config()
+  database.py           # Database sqlite wrapper
+  models.py             # Album / Artist / Track
+  library.py            # LibraryStore + AlbumFilter
+  genres.py             # GenreProvider
+  pipeline.py           # UpdatePipeline
+  update.py             # update orchestration
+  db.py                 # SQL helpers
+  lastfm.py             # LastFmClient + Last.fm ops
+  spotify.py            # SpotifyClient + Spotify ops
+  musicbrainz.py        # MusicBrainzClient + MB/Discogs ops
+  rym.py                # RYM genre update loop
+  gui/
+    app.py              # MusicLibraryApp
+    db_handler.py       # GUI DB shim
+docs/
 ```
 
 ## Beginner install (Windows)
@@ -74,4 +79,4 @@ ScraperAPI is optional (`scraperapi.use`). Without a working RYM path, genres al
 
 ## Status
 
-Incremental OOP refactor is complete through Phase 6 (Config → GenreProvider → API clients → LibraryStore/UpdatePipeline → GUI injection → hygiene/parity docs). Pipeline step bodies still live largely in `*_functions.py`; new call sites should prefer the classes above. See [Architecture](docs/ARCHITECTURE.md) and [Parity](docs/PARITY.md).
+OOP refactor + structure cleanup: code lives under `musiclibrary/`. Prefer client classes / `LibraryStore` / `UpdatePipeline` for new call sites. See [Architecture](docs/ARCHITECTURE.md) and [Parity](docs/PARITY.md).

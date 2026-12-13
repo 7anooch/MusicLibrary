@@ -1,8 +1,8 @@
 """Legacy GUI database helper. Prefer ``database.Database`` for new code."""
 from __future__ import annotations
 
-from config import get_config
-from database import Database
+from musiclibrary.config import get_config
+from musiclibrary.database import Database
 
 
 class DatabaseHandler:

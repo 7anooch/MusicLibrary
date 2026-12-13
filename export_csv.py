@@ -10,7 +10,7 @@ import argparse
 import csv
 import sqlite3
 
-from config import get_config
+from musiclibrary.config import get_config
 
 
 def export_tables(db_path: str, *, album_out: str = "album_data.csv", artist_out: str = "artist_data.csv") -> None:

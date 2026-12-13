@@ -3,8 +3,8 @@ from bs4 import BeautifulSoup
 from urllib.parse import quote_plus
 from rapidfuzz import fuzz, process
 
-from config import get_config
-from genres import (
+from musiclibrary.config import get_config
+from musiclibrary.genres import (
 	NullGenreProvider,
 	RymscraperGenreProvider,
 	ScraperApiGenreProvider,

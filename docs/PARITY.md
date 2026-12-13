@@ -33,14 +33,13 @@ Feature parity target for the OOP refactor vs the stabilized `main` baseline (GU
 ## Refactor seams (sanity)
 
 ```bash
-python -c "from config import get_config; print(get_config().database_name)"
-python -c "from library import LibraryStore; s=LibraryStore.from_config(); print(s.counts()); s.close()"
-python -c "from pipeline import UpdatePipeline; print(UpdatePipeline.from_config())"
-python -c "from genres import create_genre_provider; p=create_genre_provider(); print(p.name, p.available()); p.close()"
+python -c "from musiclibrary.config import get_config; print(get_config().database_name)"
+python -c "from musiclibrary.library import LibraryStore; s=LibraryStore.from_config(); print(s.counts()); s.close()"
+python -c "from musiclibrary.pipeline import UpdatePipeline; print(UpdatePipeline.from_config())"
+python -c "from musiclibrary.genres import create_genre_provider; p=create_genre_provider(); print(p.name, p.available()); p.close()"
 ```
 
 ## Out of scope for this cut
 
 - Restoring reliable live RYM / ScraperAPI premium tuning
-- Full star-import cleanup across `*_functions.py`
 - New product features beyond parity

@@ -1,12 +1,12 @@
 # Developer API reference
 
-API surface through **Phase 6**. Pipeline step bodies remain largely procedural inside `*_functions`; prefer the classes below for new call sites. See also [PARITY.md](PARITY.md).
+API surface in the `musiclibrary` package. Pipeline step bodies remain largely procedural in `musiclibrary.update` / domain modules; prefer the classes below for new call sites. See also [PARITY.md](PARITY.md).
 
 ---
 
 ## `config` — application settings
 
-**Module:** [`config.py`](../config.py)
+**Module:** [`musiclibrary/config.py`](../musiclibrary/config.py)
 
 ### Environment
 
@@ -44,7 +44,7 @@ Dataclass holding typed settings parsed from keys JSON.
 Load and parse a keys file.
 
 ```python
-from config import Config
+from musiclibrary.config import Config
 
 cfg = Config.load()                    # default path / MUSICLIBRARY_KEYS
 cfg = Config.load("/path/to/keys.json")
@@ -62,7 +62,7 @@ Return a copy of a raw top-level JSON section (`"spotify"`, `"criteria_to_keep"`
 Process-wide singleton. First call loads; later calls reuse the instance unless `reload=True` or a new `path` is passed.
 
 ```python
-from config import get_config, reset_config
+from musiclibrary.config import get_config, reset_config
 
 cfg = get_config()
 cfg = get_config(reload=True)  # re-read file
@@ -77,7 +77,7 @@ Clear the singleton. Intended for tests.
 
 ## `database` — SQLite helper
 
-**Module:** [`database.py`](../database.py)
+**Module:** [`musiclibrary/database.py`](../musiclibrary/database.py)
 
 ### `Database`
 
@@ -100,8 +100,8 @@ Database(path, *, isolation_level="", row_factory=None)
 Use `config.database_name` (or `get_config()`).
 
 ```python
-from database import Database
-from config import get_config
+from musiclibrary.database import Database
+from musiclibrary.config import get_config
 
 db = Database.from_config()
 db = Database.from_config(get_config(), isolation_level=None)
@@ -132,7 +132,7 @@ with Database.from_config() as db:
 
 ## `db_handler` — GUI compatibility
 
-**Module:** [`db_handler.py`](../db_handler.py)
+**Module:** [`musiclibrary/gui/db_handler.py`](../musiclibrary/gui/db_handler.py)
 
 ### `DatabaseHandler(db_path=None)`
 
@@ -150,7 +150,7 @@ Prefer `database.Database` in new code.
 
 ## `genres` — genre providers (Phase 2)
 
-**Module:** [`genres.py`](../genres.py)
+**Module:** [`musiclibrary/genres.py`](../musiclibrary/genres.py)
 
 ### `GenreProvider` (abstract)
 
@@ -180,7 +180,7 @@ Factory used by the update pipeline:
 3. Else `NullGenreProvider`
 
 ```python
-from genres import create_genre_provider
+from musiclibrary.genres import create_genre_provider
 
 with create_genre_provider() as provider:
     print(provider.name, provider.available())
@@ -191,7 +191,7 @@ with create_genre_provider() as provider:
 
 ### Pipeline hook
 
-`rym_functions.update_rym_genres(conn, use_scraperapi=False, provider=None)`  
+`musiclibrary.rym.update_rym_genres(conn, use_scraperapi=False, provider=None)`  
 builds a provider (unless one is injected) and updates rows with empty `genre`.
 
 ---
@@ -200,22 +200,21 @@ builds a provider (unless one is injected) and updates rows with empty `genre`.
 
 ### `python main.py`
 
-Loads config via `get_config()`, opens `DatabaseHandler` + `LibraryStore`, injects both (and `Config`) into `MusicLibraryApp`, starts PyQt5 GUI. Album filters use `AlbumFilter` / `LibraryStore.list_albums`.
+Thin entry: `get_config()`, `DatabaseHandler`, `LibraryStore`, `MusicLibraryApp` from `musiclibrary.gui`.
 
 ### `python musiclib.py [--update] [--import_csv] [--reset]`
 
-Loads config, opens `Database(..., isolation_level=None)`, registers
-`IGNORE_PARENTHESIS_AND_BRACKETS`, then runs `UpdatePipeline.from_config(...).run(...)`.
+Thin entry: `UpdatePipeline.from_config(...).run(...)`, then prints table counts via `LibraryStore`.
 
 ---
 
 ## `models` / `library` / `pipeline` — domain layer (Phase 4)
 
-### `Album` / `Artist` / `Track` ([`models.py`](../models.py))
+### `Album` / `Artist` / `Track` ([`musiclibrary/models.py`](../musiclibrary/models.py))
 
 Plain dataclasses. Use `Album.from_row(row, columns)`, `to_dict()`, and `Album.display_tuple()` for the legacy GUI grid shape `(artist_name, album_name, cover_art_url, spotify_url, spotify_uri)`.
 
-### `LibraryStore` / `AlbumFilter` ([`library.py`](../library.py))
+### `LibraryStore` / `AlbumFilter` ([`musiclibrary/library.py`](../musiclibrary/library.py))
 
 | Method | Description |
 |--------|-------------|
@@ -225,7 +224,7 @@ Plain dataclasses. Use `Album.from_row(row, columns)`, `to_dict()`, and `Album.d
 | `counts()` | Table row counts |
 
 ```python
-from library import LibraryStore, AlbumFilter
+from musiclibrary.library import LibraryStore, AlbumFilter
 
 store = LibraryStore.from_config()
 print(store.counts())
@@ -235,10 +234,10 @@ print(albums[0].display_tuple() if albums else "none")
 store.close()
 ```
 
-### `UpdatePipeline` ([`pipeline.py`](../pipeline.py))
+### `UpdatePipeline` ([`musiclibrary/pipeline.py`](../musiclibrary/pipeline.py))
 
 ```python
-from pipeline import UpdatePipeline
+from musiclibrary.pipeline import UpdatePipeline
 
 UpdatePipeline.from_config().run(update=True)  # same as musiclib.py --update
 ```
@@ -249,7 +248,7 @@ Delegates to `functions.main` with `config.database_name`.
 
 ## `lastfm` / `spotify` / `musicbrainz` — API clients (Phase 3)
 
-### `LastFmClient` ([`lastfm.py`](../lastfm.py))
+### `LastFmClient` ([`musiclibrary/lastfm.py`](../musiclibrary/lastfm.py))
 
 | Method | Wraps |
 |--------|--------|
@@ -259,12 +258,12 @@ Delegates to `functions.main` with `config.database_name`.
 | `update_cover_arts(conn)` / `update_artist_images(conn)` | Imagery |
 
 ```python
-from lastfm import LastFmClient
+from musiclibrary.lastfm import LastFmClient
 client = LastFmClient.from_config()
 # client.fetch_and_save_scrobbles(conn)
 ```
 
-### `SpotifyClient` ([`spotify.py`](../spotify.py))
+### `SpotifyClient` ([`musiclibrary/spotify.py`](../musiclibrary/spotify.py))
 
 | Method | Notes |
 |--------|--------|
@@ -277,7 +276,7 @@ client = LastFmClient.from_config()
 
 GUI playlist export constructs a client with a spotipy access token.
 
-### `MusicBrainzClient` ([`musicbrainz.py`](../musicbrainz.py))
+### `MusicBrainzClient` ([`musiclibrary/musicbrainz.py`](../musiclibrary/musicbrainz.py))
 
 | Method | Notes |
 |--------|--------|
@@ -289,11 +288,11 @@ GUI playlist export constructs a client with a spotipy access token.
 
 Still hold most pipeline SQL/HTTP details:
 
-- `functions.py` — orchestration (`main`, `update_databases`, `first_time_functions`, …); called via `UpdatePipeline`
-- `db_functions.py` — SQL helpers
-- `lastfm_functions.py`, `spotify_functions.py`, `musicbrainz_functions.py`, `rym_functions.py`
+- `musiclibrary.update` — orchestration (`main`, `update_databases`, …); called via `UpdatePipeline`
+- `musiclibrary.db` — SQL helpers
+- Domain ops live beside clients in `lastfm` / `spotify` / `musicbrainz` / `rym`
 
-Prefer `LibraryStore` / clients / `UpdatePipeline` for new call sites; prefer `get_config()` / `Database` for settings and connections.
+Prefer `LibraryStore` / clients / `UpdatePipeline` for new call sites (`from musiclibrary...`).
 
 ---
 
@@ -302,8 +301,8 @@ Prefer `LibraryStore` / clients / `UpdatePipeline` for new call sites; prefer `g
 ### Read config and open DB
 
 ```python
-from config import get_config
-from database import Database
+from musiclibrary.config import get_config
+from musiclibrary.database import Database
 
 cfg = get_config()
 print("DB:", cfg.database_name)
@@ -323,8 +322,8 @@ import os
 os.environ["MUSICLIBRARY_KEYS"] = "/path/to/keys.json"
 os.environ["MUSICLIBRARY_DB"] = "/path/to/MusicLibrary.db"
 
-from config import reset_config, get_config
-from database import Database
+from musiclibrary.config import reset_config, get_config
+from musiclibrary.database import Database
 
 reset_config()
 cfg = get_config()

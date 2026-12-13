@@ -1,5 +1,5 @@
 """
-UpdatePipeline — thin OOP wrapper around ``functions.main`` (Phase 4).
+UpdatePipeline — thin OOP wrapper around ``musiclibrary.update.main`` (Phase 4).
 
 Keeps update orchestration in one place without rewriting the procedural
 pipeline. Later phases can move steps into methods that use API clients.
@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from typing import Optional
 
-from config import Config, get_config
+from musiclibrary.config import Config, get_config
 
 
 class UpdatePipeline:
     """
     Run first-time setup and incremental library updates.
 
-    Delegates to :func:`functions.main` so behavior stays parity-identical.
+    Delegates to :func:`musiclibrary.update.main` so behavior stays parity-identical.
     """
 
     def __init__(self, config: Optional[Config] = None):
@@ -40,8 +40,8 @@ class UpdatePipeline:
             import_csv: Also import CSV when the pipeline would do so.
             reset: Clear ``executed_functions`` tracking before running.
         """
-        # Lazy import: functions pulls in many helpers at module load.
-        from functions import main as functions_main
+        # Lazy import: update pulls in many helpers at module load.
+        from musiclibrary.update import main as functions_main
 
         functions_main(
             update,

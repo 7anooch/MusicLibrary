@@ -74,16 +74,16 @@ python musiclib.py --import_csv
 
 First-time and incremental updates can take a long time (Last.fm history, Spotify saved albums, MusicBrainz, optional RYM). The pipeline resumes via `executed_functions` / `setup_functions` tables.
 
-Genre scraping uses a **GenreProvider** (`genres.py`): ScraperAPI if enabled, else optional rymscraper, else a no-op that leaves genres empty. Failures never stop the rest of the update.
+Genre scraping uses a **GenreProvider** (`musiclibrary.genres`): ScraperAPI if enabled, else optional rymscraper, else a no-op that leaves genres empty. Failures never stop the rest of the update.
 
-CLI updates run through `UpdatePipeline` (`pipeline.py`), which still delegates to the existing `functions.main` behavior.
+CLI updates run through `UpdatePipeline` (`musiclibrary.pipeline`), which still delegates to the existing `functions.main` behavior.
 
 ## Smoke checks
 
 ```bash
-python -c "from config import get_config; c=get_config(); print(c.database_name, c.use_spotify)"
-python -c "from database import Database; d=Database.from_config(); print(d.connect()); d.close()"
-python -c "from library import LibraryStore; s=LibraryStore.from_config(); print(s.counts()); s.close()"
+python -c "from musiclibrary.config import get_config; c=get_config(); print(c.database_name, c.use_spotify)"
+python -c "from musiclibrary.database import Database; d=Database.from_config(); print(d.connect()); d.close()"
+python -c "from musiclibrary.library import LibraryStore; s=LibraryStore.from_config(); print(s.counts()); s.close()"
 ```
 
 Full parity walkthrough: [PARITY.md](PARITY.md).

@@ -8,40 +8,68 @@ from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
 from rapidfuzz import fuzz, process
-from config import get_config
-from lastfm_functions import *
-from musicbrainz_functions import *
-from spotify_functions import *
-from rym_functions import *
-from db_functions import *
-
-
-def _pull_sibling_exports() -> None:
-    """
-    Re-bind sibling module exports into this module's globals.
-
-    ``functions`` ↔ ``db_functions`` (and other ``*_functions``) star-import each
-    other. Whichever loads second can leave names missing here; call this after
-    imports have settled (e.g. at the start of ``main``).
-    """
-    import db_functions
-    import lastfm_functions
-    import musicbrainz_functions
-    import rym_functions
-    import spotify_functions
-
-    g = globals()
-    for mod in (
-        db_functions,
-        lastfm_functions,
-        musicbrainz_functions,
-        spotify_functions,
-        rym_functions,
-    ):
-        for name, value in vars(mod).items():
-            if not name.startswith("_"):
-                g[name] = value
-
+from musiclibrary.config import get_config
+from musiclibrary.db import (
+    add_current_timestamp_to_updates,
+    add_latest_timestamp_to_updates,
+    append_and_update_albums,
+    check_if_populated,
+    check_if_table_exists,
+    clean_album_names,
+    clean_new_album_names,
+    clean_saved_album_names,
+    create_new_albums_table,
+    create_new_playlist_table,
+    create_new_tracks_table,
+    create_setup_functions_table,
+    delete_incomplete_albums,
+    delete_unwanted_albums_again,
+    delete_unwanted_albums_and_artists,
+    drop_tables,
+    get_last_update_timestamp,
+    ignore_parentheses_and_brackets,
+    insert_scrobbles_into_new_playlist,
+    populate_albums_table,
+    populate_new_albums_table,
+    populate_new_tracks_table,
+    populate_tracks_table,
+    remove_duplicates_albums,
+    set_last_update_timestamp,
+    store_intermediate_result,
+    update_album_scrobble_counts,
+    update_album_track_counts,
+    update_albums_table_scrobbles,
+    update_albums_with_missing_ids,
+    update_artist_genres,
+    update_artist_new_scrobbles,
+    update_artist_scrobbles,
+    update_database_from_csv,
+    update_database_from_github_csv,
+    update_last_played_in_artists,
+    update_saved_spotify_albums,
+)
+from musiclibrary.lastfm import (
+    fetch_and_save_scrobbles,
+    fetch_lastfm_scrobbles,
+    update_albums_with_cover_arts,
+    update_albums_with_lastfm_release_years,
+    update_artists_with_images,
+)
+from musiclibrary.musicbrainz import update_album_mbid, update_release_info
+from musiclibrary.rym import update_rym_genres
+from musiclibrary.spotify import (
+    exchange_spotify_auth_code,
+    get_spotify_access_token,
+    get_spotify_authorization_code,
+    is_spotify_token_valid,
+    parse_and_insert_saved_albums,
+    refresh_spotify_access_token,
+    save_recent_saved_albums,
+    save_spotify_saved_albums_to_db,
+    update_album_durations,
+    update_artist_and_album_urls,
+    update_spotify_data,
+)
 
 _cfg = get_config()
 SPOTIFY_CLIENT_SECRET = _cfg.spotify_client_secret
@@ -96,8 +124,6 @@ referers = [
 
 # Main function that connects to the database, updates data, and closes the connection
 def main(update, import_csv, reset, db_name=db_name):
-    _pull_sibling_exports()
-
     conn = sqlite3.connect(db_name)
     conn.create_function("IGNORE_PARENTHESIS_AND_BRACKETS", 2, ignore_parentheses_and_brackets)
 

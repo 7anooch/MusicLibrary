@@ -17,7 +17,7 @@ from typing import Iterable, Optional, Sequence, Tuple
 import requests
 from bs4 import BeautifulSoup
 
-from config import Config, get_config
+from musiclibrary.config import Config, get_config
 
 try:
     from rymscraper import rymscraper as _rymscraper_mod

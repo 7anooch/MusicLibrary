@@ -10,7 +10,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Callable, Optional, Union
 
-from config import Config, get_config
+from musiclibrary.config import Config, get_config
 
 PathLike = Union[str, Path]
 

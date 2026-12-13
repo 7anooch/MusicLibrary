@@ -8,12 +8,7 @@ from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
 from rapidfuzz import fuzz, process
-from config import get_config
-from lastfm_functions import *
-from musicbrainz_functions import *
-from spotify_functions import *
-from rym_functions import *
-from functions import *
+from musiclibrary.config import get_config
 
 _cfg = get_config()
 SPOTIFY_CLIENT_SECRET = _cfg.spotify_client_secret

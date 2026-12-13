@@ -1,3 +1,10 @@
+"""
+MusicBrainz / Discogs helpers and :class:`MusicBrainzClient`.
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
 import requests, spotipy, base64, webbrowser, json, sqlite3, schedule, time, pylast, re, random
 import musicbrainzngs, discogs_client, requests.exceptions, urllib.parse, unicodedata, datetime, os
 from urllib.parse import urlencode, urlparse, parse_qs
@@ -5,16 +12,47 @@ from bs4 import BeautifulSoup
 from urllib.parse import quote_plus
 from requests.exceptions import ConnectTimeout
 from pylast import PyLastError
-from rapidfuzz import fuzz, process 
-from config import get_config
-from lastfm_functions import *
+from rapidfuzz import fuzz, process
+from musiclibrary.config import Config, get_config
 
 _cfg = get_config()
 db_name = _cfg.database_name
 d = discogs_client.Client("MusicLibrary/0.1", user_token=_cfg.discogs_token)
 MUSICBRAINZ_API_URL = "https://musicbrainz.org/ws/2/"
 
-# NOT CURRENTLY USED
+
+class MusicBrainzClient:
+    """Façade over MusicBrainz enrichment helpers."""
+
+    def __init__(self, config: Optional[Config] = None):
+        self.config = config or get_config()
+
+    @classmethod
+    def from_config(cls, config: Optional[Config] = None) -> "MusicBrainzClient":
+        return cls(config)
+
+    def search_release_mbid(self, artist_name: str, album_name: str, **kwargs: Any) -> Any:
+        return search_release_mbid(artist_name, album_name, **kwargs)
+
+    def update_album_mbids(self, conn) -> Any:
+        return update_album_mbid(conn)
+
+    def update_release_info(self, conn) -> Any:
+        return update_release_info(conn)
+
+    def get_cover_art_url(self, artist_name: str, album_name: str) -> Any:
+        return get_cover_art_url(artist_name, album_name)
+
+    def get_release_year(self, artist_name: str, album_name: str) -> Any:
+        return get_musicbrainz_release_year(artist_name, album_name)
+
+    def get_discogs_cover_art_url(self, artist_name: str, album_name: str) -> Any:
+        return get_discogs_cover_art_url(artist_name, album_name)
+
+    def get_discogs_artist_image_url(self, artist_name: str) -> Any:
+        return get_discogs_artist_image_url(artist_name)
+
+
 def fetch_musicbrainz_artist_data(artist_name):
     """ Fetches artist data from MusicBrainz based on artist name """
     url = 'https://musicbrainz.org/ws/2/artist'
