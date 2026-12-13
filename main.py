@@ -6,20 +6,13 @@ from PyQt5.QtGui import QPixmap, QImageReader, QIcon, QResizeEvent, QWheelEvent,
 from PyQt5.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from db_handler import DatabaseHandler
 from config import get_config
-from library import LibraryStore
+from library import AlbumFilter, LibraryStore
 from spotify import SpotifyClient
-import db_handler, sqlite3, os, requests, shutil, datetime, json
+import sqlite3, os, requests, shutil, json
 from spotipy.oauth2 import SpotifyOAuth
 import spotipy
 from PyQt5.QtWidgets import QInputDialog
 
-
-_cfg = get_config()
-SPOTIFY_CLIENT_SECRET = _cfg.spotify_client_secret
-SPOTIFY_CLIENT_ID = _cfg.spotify_client_id
-SPOTIFY_REDIRECT_URI = _cfg.spotify_redirect_uri
-SPOTIFY_SCOPE = _cfg.spotify_scope
-db_name = _cfg.database_name
 
 class CoverLoader(QRunnable):
     def __init__(self, app, cover_url, album_name, artist_name, signal_handler):
@@ -41,14 +34,17 @@ class MusicLibraryApp(QWidget):
     def connect_db(self, db_path):
         self.conn = sqlite3.connect(db_path)
 
-    def __init__(self, db_handler=None, library_store=None):
+    def __init__(self, db_handler=None, library_store=None, config=None):
         super().__init__()
         self.thread_pool = QThreadPool()
+        self.config = config or get_config()
         if db_handler:
             self.db_handler = db_handler
         self.library_store = library_store
         if self.library_store is None and getattr(self, "db_handler", None) is not None:
-            self.library_store = LibraryStore(self.db_handler.db, _cfg)
+            self.library_store = LibraryStore(self.db_handler.db, self.config)
+        self.displayed_albums = []
+        self.current_album_ids = []
 
         #self.clearing_filters = False
         self.init_ui()
@@ -70,9 +66,28 @@ class MusicLibraryApp(QWidget):
         )
 
     def load_genres(self):
-        store = self.library_store or LibraryStore(self.db_handler.db, _cfg)
-        for genre in store.distinct_genres():
+        for genre in self.library_store.distinct_genres():
             self.genre_list.addItem(genre)
+
+    def current_album_filter(self) -> AlbumFilter:
+        """Build an AlbumFilter from the current GUI controls."""
+        selected_genres = [
+            self.genre_list.item(i).text()
+            for i in range(self.genre_list.count())
+            if self.genre_list.item(i).isSelected()
+        ]
+        selected_filter = self.filter_combobox.currentText()
+        return AlbumFilter(
+            genres=selected_genres,
+            genre_operator=self.genre_operator_combobox.currentText(),
+            lower_year=self.lower_year_edit.text().strip() or None,
+            upper_year=self.upper_year_edit.text().strip() or None,
+            lower_scrobbles=self.lower_scrob_edit.text().strip() or None,
+            upper_scrobbles=self.upper_scrob_edit.text().strip() or None,
+            saved_only=selected_filter == "Saved albums",
+            exclude_saved=selected_filter == "Not saved albums",
+            last_heard=self.last_heard_combobox.currentText(),
+        )
 
     def clear_filters(self):
         # Clear genre list selection
@@ -308,102 +323,18 @@ class MusicLibraryApp(QWidget):
         pixmap.fill(Qt.transparent)
         return pixmap.scaled(150, 150, Qt.KeepAspectRatio, Qt.SmoothTransformation)
 
-    def update_album_list(self, start=0): 
+    def update_album_list(self, start=0):
         self.current_album_ids = []
         self.displayed_albums = []
-        selected_genres = [self.genre_list.item(i).text() for i in range(self.genre_list.count()) if self.genre_list.item(i).isSelected()]
-        lower_year_filter = self.lower_year_edit.text().strip()
-        upper_year_filter = self.upper_year_edit.text().strip()
-        selected_filter = self.filter_combobox.currentText()
-        last_heard_filter = self.last_heard_combobox.currentText()
-        lower_scrob_filter = self.lower_scrob_edit.text().strip()
-        upper_scrob_filter = self.upper_scrob_edit.text().strip()
 
-        # Create a new cursor object
-        cursor = self.db_handler.conn.cursor()
+        album_filter = self.current_album_filter()
+        album_models = self.library_store.list_albums(album_filter)
+        albums = [a.display_tuple() for a in album_models]
+        self.current_album_ids = [a.album_id for a in album_models]
+        self.displayed_albums = albums
 
-        # Prepare the SQL query based on the selected genre and filter
-        query = "SELECT artist_name, album_name, cover_art_url, spotify_url, spotify_uri FROM albums"
-        conditions = []
-        params = []
-    
-        if selected_genres:
-            genre_conditions = []
-            for genre in selected_genres:
-                genre_conditions.append("genre LIKE ?")
-                params.append(f"%{genre}%")
-            selected_operator = self.genre_operator_combobox.currentText()
-            conditions.append("(" + f" {selected_operator} ".join(genre_conditions) + ")")
-
-        else:
-            params = []
-
-        if lower_year_filter and upper_year_filter:
-            conditions.append("release_year BETWEEN ? AND ?")
-            params.extend([lower_year_filter, upper_year_filter])
-        elif lower_year_filter:
-            conditions.append("release_year >= ?")
-            params.append(lower_year_filter)
-        elif upper_year_filter:
-            conditions.append("release_year <= ?")
-            params.append(upper_year_filter)
-
-        if lower_scrob_filter and upper_scrob_filter:
-            conditions.append("scrobble_count BETWEEN ? AND ?")
-            params.extend([lower_scrob_filter, upper_scrob_filter])
-        elif lower_scrob_filter:
-            conditions.append("scrobble_count >= ?")
-            params.append(lower_scrob_filter)
-        elif upper_scrob_filter:
-            conditions.append("scrobble_count <= ?")
-            params.append(upper_scrob_filter)
-
-
-        # Add condition for the saved/not saved albums
-        if selected_filter == "Saved albums":
-            conditions.append("saved='saved'")
-        elif selected_filter == "Not saved albums":
-            conditions.append("saved IS NULL")
-
-        if last_heard_filter != "Anytime":
-            last_heard_timestamp = None
-            if last_heard_filter == "Past week":
-                last_heard_date = datetime.datetime.now() - datetime.timedelta(days=7)
-            elif last_heard_filter == "Past month":
-                last_heard_date = datetime.datetime.now() - datetime.timedelta(days=30)
-            elif last_heard_filter == "Past 3 months":
-                last_heard_date = datetime.datetime.now() - datetime.timedelta(days=90)
-            elif last_heard_filter == "Past 6 months":
-                last_heard_date = datetime.datetime.now() - datetime.timedelta(days=180)
-            elif last_heard_filter == "Past year":
-                last_heard_date = datetime.datetime.now() - datetime.timedelta(days=365)
-            elif last_heard_filter == "Years":
-                last_heard_date = datetime.datetime.now() - datetime.timedelta(days=1825)
-            elif last_heard_filter == "Half a decade or more":
-                last_heard_date = datetime.datetime.now() - datetime.timedelta(days=1825)
-
-            if last_heard_date:
-                last_heard_timestamp = int(last_heard_date.timestamp())
-                conditions.append("last_played >= ?")
-                params.append(last_heard_timestamp)
-
-        if conditions:
-            query += " WHERE " + " AND ".join(conditions)
-
-        # Print the final query and parameters for debugging purposes
-        print(f"Query: {query}")
-        print(f"Params: {params}")
-
-        # Execute the modified query with the conditions
-        cursor.execute(query, tuple(params))
-        albums = cursor.fetchall()
-        self.current_album_ids = [album[0] for album in albums] 
-
-        if len(albums) == 0:
-            no_albums_label = QLabel("No albums found.")
-            no_albums_label.setAlignment(Qt.AlignCenter)
-            self.scroll_content_layout.addWidget(no_albums_label, 0, 0, 1, 4)
-            return
+        print(f"Filter: {album_filter}")
+        print(f"Filtered albums count: {len(albums)}")
 
         # Clear the existing album buttons in the scroll area
         for i in reversed(range(self.scroll_content_layout.count())):
@@ -411,27 +342,26 @@ class MusicLibraryApp(QWidget):
             if widget:
                 widget.deleteLater()
 
+        if len(albums) == 0:
+            no_albums_label = QLabel("No albums found.")
+            no_albums_label.setAlignment(Qt.AlignCenter)
+            self.scroll_content_layout.addWidget(no_albums_label, 0, 0, 1, 4)
+            return
+
         def load_album_button(index, row, col):
             album = albums[index]
             album_widget = self.create_album_button(album[0], album[1], album[2], album[3])
-            
             self.scroll_content_layout.addWidget(album_widget, row, col)
             self.scroll_content_layout.update()
 
         row = 0
         col = 0
         for index, album in enumerate(albums):
-            self.displayed_albums.append(album)
             QTimer.singleShot(index * 100, lambda i=index, r=row, c=col: load_album_button(i, r, c))
-
             col += 1
             if col == 4:
                 col = 0
                 row += 1
-
-        print(f"Filtered albums count: {len(albums)}")
-        for album in albums:
-            print(album)
 
     def create_album_button(self, artist_name, album_name, cover_url, spotify_url):
         cache_folder = "cache"
@@ -498,11 +428,12 @@ class MusicLibraryApp(QWidget):
             return
 
         # OAuth via spotipy (browser); playlist writes via SpotifyClient (/me/playlists).
+        cfg = self.config
         sp = spotipy.Spotify(
             auth_manager=SpotifyOAuth(
-                client_id=SPOTIFY_CLIENT_ID,
-                client_secret=SPOTIFY_CLIENT_SECRET,
-                redirect_uri=SPOTIFY_REDIRECT_URI,
+                client_id=cfg.spotify_client_id,
+                client_secret=cfg.spotify_client_secret,
+                redirect_uri=cfg.spotify_redirect_uri,
                 scope="playlist-modify-public",
             )
         )
@@ -513,7 +444,7 @@ class MusicLibraryApp(QWidget):
         if not token:
             print("Failed to obtain Spotify access token.")
             return
-        client = SpotifyClient.from_config(_cfg, access_token=token)
+        client = SpotifyClient.from_config(cfg, access_token=token)
 
         playlist = client.create_playlist(
             playlist_name,
@@ -543,10 +474,14 @@ class MusicLibraryApp(QWidget):
 def main():
     app = QApplication(sys.argv)
 
-    # Create an instance of the DatabaseHandler class
-    db_handler = DatabaseHandler(db_name)
-
-    music_library_app = MusicLibraryApp(db_handler)
+    config = get_config()
+    db_handler = DatabaseHandler(config.database_name)
+    store = LibraryStore(db_handler.db, config)
+    music_library_app = MusicLibraryApp(
+        db_handler=db_handler,
+        library_store=store,
+        config=config,
+    )
     music_library_app.show()
 
     sys.exit(app.exec_())

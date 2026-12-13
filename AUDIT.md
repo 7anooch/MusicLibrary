@@ -137,3 +137,7 @@ Added `LastFmClient`, `SpotifyClient`, `MusicBrainzClient`. GUI playlist export 
 ## Phase 4 note (2026-12-12)
 
 Added `models` (`Album`/`Artist`/`Track`), `LibraryStore`/`AlbumFilter`, and `UpdatePipeline`. CLI updates go through the pipeline wrapper; GUI genre load uses the store. Album-grid SQL filter path remains in `main.py` until Phase 5.
+
+## Phase 5 note (2026-12-12)
+
+GUI injects `Config` + `LibraryStore`. `update_album_list` builds `AlbumFilter` and uses `list_albums` / `display_tuple` (no inline filter SQL). Spotify playlist OAuth reads from `self.config`. Next: Phase 6 hygiene + parity checklist.

@@ -1,6 +1,6 @@
 # Developer API reference
 
-API surface through **Phase 4**. Pipeline step bodies remain largely procedural inside `*_functions`; prefer the classes below for new call sites.
+API surface through **Phase 5**. Pipeline step bodies remain largely procedural inside `*_functions`; prefer the classes below for new call sites.
 
 ---
 
@@ -200,7 +200,7 @@ builds a provider (unless one is injected) and updates rows with empty `genre`.
 
 ### `python main.py`
 
-Loads config via `get_config()`, opens `DatabaseHandler(db_name)`, starts PyQt5 GUI.
+Loads config via `get_config()`, opens `DatabaseHandler` + `LibraryStore`, injects both (and `Config`) into `MusicLibraryApp`, starts PyQt5 GUI. Album filters use `AlbumFilter` / `LibraryStore.list_albums`.
 
 ### `python musiclib.py [--update] [--import_csv] [--reset]`
 

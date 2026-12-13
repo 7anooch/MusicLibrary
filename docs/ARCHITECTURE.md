@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the **current** structure after Phase 4 of the OOP refactor, how it differs from the original flat script layout, and how runtime pieces interact. Later phases tighten GUI injection and hygiene without changing this overall story.
+This document describes the **current** structure after Phase 5 of the OOP refactor, how it differs from the original flat script layout, and how runtime pieces interact. Phase 6 is hygiene / parity checklist.
 
 ## Goals of the refactor
 
@@ -83,7 +83,7 @@ flowchart TD
 
 1. `Database(path)` or `Database.from_config()`
 2. `connect()` opens sqlite3; optional `isolation_level=None` for autocommit (CLI)
-3. Domain reads go through `LibraryStore` where wired; GUI album-grid filtering SQL still lives in `main.py` until Phase 5
+3. Domain reads (including GUI filters) go through `LibraryStore`
 
 ### Update pipeline
 
@@ -103,11 +103,11 @@ Behavior is unchanged; `UpdatePipeline` is the stable call site for CLI and futu
 - `Album` / `Artist` / `Track` map SQLite rows without an ORM
 - `Album.display_tuple()` matches the legacy GUI grid shape
 - `LibraryStore.distinct_genres()` / `list_albums(AlbumFilter)` / `counts()` for reads
-- GUI `load_genres` uses `LibraryStore`; full filter path injection is Phase 5
+- GUI genres and album filters both use `LibraryStore`
 
 ### GUI
 
-`main.py` builds `MusicLibraryApp` with `DatabaseHandler` + `LibraryStore`, loads genres via the store, filters albums in SQL, loads covers, optional Spotify playlist export via OAuth + `POST /me/playlists`.
+`main.py` builds `MusicLibraryApp` with injected `Config`, `DatabaseHandler`, and `LibraryStore`. Genres and Run Query go through the store (`current_album_filter` → `list_albums` → `display_tuple`). Covers and Spotify playlist export use instance `config` (OAuth + `POST /me/playlists`).
 
 ## Genre providers (Phase 2)
 
@@ -138,8 +138,8 @@ The GUI playlist export uses `SpotifyClient`. CLI updates go through `UpdatePipe
 1. ~~Config + Database~~
 2. ~~GenreProvider seam~~
 3. ~~API client classes~~
-4. ~~LibraryStore + light dataclasses + UpdatePipeline~~ **(this phase)**
-5. GUI injected with config/store (filter path via `LibraryStore`; less globals)
+4. ~~LibraryStore + light dataclasses + UpdatePipeline~~
+5. ~~GUI injected with config/store~~ **(this phase)**
 6. Requirements / README hygiene + parity checklist
 
 ## Design rules
