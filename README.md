@@ -37,12 +37,13 @@ See [Quickstart](docs/QUICKSTART.md) for env vars (`MUSICLIBRARY_KEYS`, `MUSICLI
 ```text
 config.py           # Config + get_config()
 database.py         # Database sqlite wrapper
+genres.py           # GenreProvider (ScraperAPI / rymscraper / null)
 db_handler.py       # GUI-facing helper over Database
 main.py             # GUI
 musiclib.py         # CLI updates
 functions.py        # update orchestration (legacy procedural)
 db_functions.py     # SQL helpers
-*_functions.py      # Last.fm / Spotify / MusicBrainz / RYM
+*_functions.py      # Last.fm / Spotify / MusicBrainz / RYM helpers
 docs/               # Quickstart, architecture, API
 ```
 

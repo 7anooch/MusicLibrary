@@ -148,6 +148,54 @@ Prefer `database.Database` in new code.
 
 ---
 
+## `genres` — genre providers (Phase 2)
+
+**Module:** [`genres.py`](../genres.py)
+
+### `GenreProvider` (abstract)
+
+| Member | Description |
+|--------|-------------|
+| `name` | Short id for logs (`scraperapi`, `rymscraper`, `null`) |
+| `available() -> bool` | Whether the provider can run |
+| `fetch_genres(artist, album, *, urls=None) -> str \| None` | Comma-separated genres, or `None` |
+| `close()` | Release resources (e.g. browser) |
+
+Supports context manager (`with provider: ...`).
+
+### Implementations
+
+| Class | Notes |
+|-------|--------|
+| `NullGenreProvider` | `available()` is False; always returns `None` |
+| `ScraperApiGenreProvider(api_key)` | Uses ScraperAPI + RYM HTML selectors; needs `urls` |
+| `RymscraperGenreProvider()` | Optional dependency; search by artist/album name |
+
+### `create_genre_provider(config=None, *, prefer_scraperapi=None) -> GenreProvider`
+
+Factory used by the update pipeline:
+
+1. ScraperAPI if preferred/enabled and key present  
+2. Else rymscraper if importable  
+3. Else `NullGenreProvider`
+
+```python
+from genres import create_genre_provider
+
+with create_genre_provider() as provider:
+    print(provider.name, provider.available())
+    print(provider.fetch_genres("Radiohead", "OK Computer", urls=[
+        "https://rateyourmusic.com/release/album/radiohead/ok-computer/",
+    ]))
+```
+
+### Pipeline hook
+
+`rym_functions.update_rym_genres(conn, use_scraperapi=False, provider=None)`  
+builds a provider (unless one is injected) and updates rows with empty `genre`.
+
+---
+
 ## Entry points
 
 ### `python main.py`

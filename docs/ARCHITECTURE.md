@@ -23,12 +23,13 @@ This document describes the **current** structure after Phase 1 of the OOP refac
 |-------|------|
 | [`config.py`](../config.py) | Load `keys.json` once; typed `Config`; process-wide `get_config()` |
 | [`database.py`](../database.py) | Thin `Database` wrapper around `sqlite3` |
+| [`genres.py`](../genres.py) | `GenreProvider` + ScraperAPI / rymscraper / null implementations |
 | [`db_handler.py`](../db_handler.py) | GUI compatibility shim over `Database` |
 | Existing `*_functions.py` / `functions.py` | Still hold most business logic (to be class-wrapped in later phases) |
 | [`main.py`](../main.py) | GUI entry — uses `get_config()` + `DatabaseHandler` |
 | [`musiclib.py`](../musiclib.py) | CLI update entry — uses `get_config()` + `Database` |
 
-RYM remains in `rym_functions.py` but **does not hard-require** `rymscraper`; failures leave genres empty and continue.
+Genre scraping goes through providers; `rym_functions` keeps URL helpers and the DB update loop.
 
 ## Runtime structure
 
@@ -41,18 +42,23 @@ flowchart TD
   gui[main.py GUI]
   cli[musiclib.py CLI]
   pipe[functions.py pipeline]
-  apis[lastfm / spotify / musicbrainz / rym modules]
+  apis[lastfm / spotify / musicbrainz modules]
+  rym[rym_functions update loop]
+  gp[GenreProvider]
 
   keys --> cfg
   cfg --> gui
   cfg --> cli
   cfg --> pipe
   cfg --> apis
+  cfg --> gp
   cli --> db
   db --> dbFile
   gui --> dbFile
   cli --> pipe
   pipe --> apis
+  pipe --> rym
+  rym --> gp
   pipe --> dbFile
 ```
 
@@ -84,10 +90,22 @@ flowchart TD
 
 `main.py` builds `MusicLibraryApp`, loads genres from `albums.genre`, filters in SQL, loads covers, optional Spotify playlist export via OAuth + `POST /me/playlists`.
 
-## Planned next phases (not done yet)
+## Genre providers (Phase 2)
 
-1. ~~Config + Database~~ **(this phase)**
-2. `GenreProvider` seam (formalize RYM / future sources)
+[`genres.py`](../genres.py) defines a small `GenreProvider` API:
+
+| Provider | When used |
+|----------|-----------|
+| `ScraperApiGenreProvider` | `scraperapi.use` is yes and key looks set |
+| `RymscraperGenreProvider` | Fallback if rymscraper imports |
+| `NullGenreProvider` | Nothing else available — leave genres empty |
+
+`rym_functions.update_rym_genres` calls `create_genre_provider(...)` and fetches per album. Failures are logged; the pipeline continues. A future RYM replacement is a new `GenreProvider` subclass + factory tweak.
+
+## Planned next phases
+
+1. ~~Config + Database~~
+2. ~~GenreProvider seam~~ **(this phase)**
 3. API client classes (`LastFmClient`, `SpotifyClient`, …)
 4. `LibraryStore` + light dataclasses + `UpdatePipeline`
 5. GUI injected with config/store (less globals)

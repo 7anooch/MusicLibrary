@@ -125,3 +125,7 @@ Reading scrobbles/metadata via API now requires the **API key owner** to have La
 ## Phase 1 note (2026-12-12)
 
 Introduced `config.Config` / `get_config()` and `database.Database`; entry points and modules read settings through Config. Docs: `docs/QUICKSTART.md`, `docs/ARCHITECTURE.md`, `docs/API.md`. Pipeline SQL still procedural — next phase is GenreProvider.
+
+## Phase 2 note (2026-12-12)
+
+Added `genres.GenreProvider` (`ScraperApiGenreProvider`, `RymscraperGenreProvider`, `NullGenreProvider`) and `create_genre_provider()`. `rym_functions.update_rym_genres` uses the factory; failures leave genres empty. Next: API client classes.

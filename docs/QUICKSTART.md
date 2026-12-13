@@ -74,7 +74,7 @@ python musiclib.py --import_csv
 
 First-time and incremental updates can take a long time (Last.fm history, Spotify saved albums, MusicBrainz, optional RYM). The pipeline resumes via `executed_functions` / `setup_functions` tables.
 
-RYM genre scraping is **skip-on-failure**: missing `rymscraper` or blocked scrapes do not stop the rest of the update.
+Genre scraping uses a **GenreProvider** (`genres.py`): ScraperAPI if enabled, else optional rymscraper, else a no-op that leaves genres empty. Failures never stop the rest of the update.
 
 ## Smoke checks
 
