@@ -76,6 +76,8 @@ First-time and incremental updates can take a long time (Last.fm history, Spotif
 
 Genre scraping uses a **GenreProvider** (`genres.py`): ScraperAPI if enabled, else optional rymscraper, else a no-op that leaves genres empty. Failures never stop the rest of the update.
 
+CLI updates run through `UpdatePipeline` (`pipeline.py`), which still delegates to the existing `functions.main` behavior.
+
 ## Smoke checks
 
 ```bash

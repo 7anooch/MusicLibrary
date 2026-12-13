@@ -6,6 +6,7 @@ from PyQt5.QtGui import QPixmap, QImageReader, QIcon, QResizeEvent, QWheelEvent,
 from PyQt5.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from db_handler import DatabaseHandler
 from config import get_config
+from library import LibraryStore
 from spotify import SpotifyClient
 import db_handler, sqlite3, os, requests, shutil, datetime, json
 from spotipy.oauth2 import SpotifyOAuth
@@ -40,11 +41,14 @@ class MusicLibraryApp(QWidget):
     def connect_db(self, db_path):
         self.conn = sqlite3.connect(db_path)
 
-    def __init__(self, db_handler=None):
+    def __init__(self, db_handler=None, library_store=None):
         super().__init__()
         self.thread_pool = QThreadPool()
         if db_handler:
             self.db_handler = db_handler
+        self.library_store = library_store
+        if self.library_store is None and getattr(self, "db_handler", None) is not None:
+            self.library_store = LibraryStore(self.db_handler.db, _cfg)
 
         #self.clearing_filters = False
         self.init_ui()
@@ -66,19 +70,9 @@ class MusicLibraryApp(QWidget):
         )
 
     def load_genres(self):
-        cursor = self.db_handler.conn.cursor()
-        cursor.execute("SELECT DISTINCT genre FROM albums")
-        album_genres = cursor.fetchall()
-
-        genres = set()
-        for al in album_genres:
-            individual_genres = al[0].split(', ') if al[0] else []
-            for genre in individual_genres:
-                genres.add(genre)
-
-        for genre in sorted(list(genres)):
-            if genre:
-                self.genre_list.addItem(genre)
+        store = self.library_store or LibraryStore(self.db_handler.db, _cfg)
+        for genre in store.distinct_genres():
+            self.genre_list.addItem(genre)
 
     def clear_filters(self):
         # Clear genre list selection

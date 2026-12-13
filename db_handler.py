@@ -18,6 +18,11 @@ class DatabaseHandler:
         self._db = Database(path)
         self.conn = self._db.connect()
 
+    @property
+    def db(self) -> Database:
+        """Underlying :class:`database.Database` (for LibraryStore, etc.)."""
+        return self._db
+
     def connect_db(self):
         self.conn = self._db.connect()
         return self.conn

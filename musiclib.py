@@ -1,8 +1,7 @@
 """
 CLI entry point for database setup and updates.
 
-Uses :mod:`config` and :mod:`database` (Phase 1). Pipeline logic still lives
-in :mod:`functions` and related modules.
+Uses :mod:`config`, :mod:`database`, and :class:`pipeline.UpdatePipeline`.
 """
 import argparse
 
@@ -11,12 +10,13 @@ import musicbrainzngs
 
 from config import get_config
 from database import Database
+from db_functions import *
 from functions import *
 from lastfm_functions import *
 from musicbrainz_functions import *
-from spotify_functions import *
+from pipeline import UpdatePipeline
 from rym_functions import *
-from db_functions import *
+from spotify_functions import *
 
 _cfg = get_config()
 
@@ -49,7 +49,11 @@ if __name__ == "__main__":
     parser.add_argument("--import_csv", action="store_true", help="import data from csv")
     parser.add_argument("--reset", action="store_true", help="reset executed-function tracking")
     args = parser.parse_args()
-    main(args.update, args.import_csv, args.reset)
+    UpdatePipeline.from_config(_cfg).run(
+        update=args.update,
+        import_csv=args.import_csv,
+        reset=args.reset,
+    )
     if check_if_table_exists(conn, "albums"):
         if use_spotify:
             table_name = "saved_albums"

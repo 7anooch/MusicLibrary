@@ -133,3 +133,7 @@ Added `genres.GenreProvider` (`ScraperApiGenreProvider`, `RymscraperGenreProvide
 ## Phase 3 note (2026-12-12)
 
 Added `LastFmClient`, `SpotifyClient`, `MusicBrainzClient`. GUI playlist export uses `SpotifyClient` and derives album URIs from `spotify_url` when `spotify_uri` is missing. Pipeline still mostly calls `*_functions` directly until Phase 4.
+
+## Phase 4 note (2026-12-12)
+
+Added `models` (`Album`/`Artist`/`Track`), `LibraryStore`/`AlbumFilter`, and `UpdatePipeline`. CLI updates go through the pipeline wrapper; GUI genre load uses the store. Album-grid SQL filter path remains in `main.py` until Phase 5.

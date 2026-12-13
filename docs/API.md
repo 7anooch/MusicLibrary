@@ -1,6 +1,6 @@
 # Developer API reference
 
-API surface introduced in **Phase 1**. Modules outside this list remain largely procedural; they will gain class APIs in later phases.
+API surface through **Phase 4**. Pipeline step bodies remain largely procedural inside `*_functions`; prefer the classes below for new call sites.
 
 ---
 
@@ -205,7 +205,45 @@ Loads config via `get_config()`, opens `DatabaseHandler(db_name)`, starts PyQt5 
 ### `python musiclib.py [--update] [--import_csv] [--reset]`
 
 Loads config, opens `Database(..., isolation_level=None)`, registers
-`IGNORE_PARENTHESIS_AND_BRACKETS`, then runs `functions.main(...)`.
+`IGNORE_PARENTHESIS_AND_BRACKETS`, then runs `UpdatePipeline.from_config(...).run(...)`.
+
+---
+
+## `models` / `library` / `pipeline` — domain layer (Phase 4)
+
+### `Album` / `Artist` / `Track` ([`models.py`](../models.py))
+
+Plain dataclasses. Use `Album.from_row(row, columns)`, `to_dict()`, and `Album.display_tuple()` for the legacy GUI grid shape `(artist_name, album_name, cover_art_url, spotify_url, spotify_uri)`.
+
+### `LibraryStore` / `AlbumFilter` ([`library.py`](../library.py))
+
+| Method | Description |
+|--------|-------------|
+| `distinct_genres()` | Sorted unique genres from `albums.genre` |
+| `list_albums(AlbumFilter)` | Filtered album list as `Album` models |
+| `get_album(id)` / `list_artists()` / `tracks_for_album(...)` | Point reads |
+| `counts()` | Table row counts |
+
+```python
+from library import LibraryStore, AlbumFilter
+
+store = LibraryStore.from_config()
+print(store.counts())
+print(len(store.distinct_genres()))
+albums = store.list_albums(AlbumFilter(genres=["shoegaze"], saved_only=True))
+print(albums[0].display_tuple() if albums else "none")
+store.close()
+```
+
+### `UpdatePipeline` ([`pipeline.py`](../pipeline.py))
+
+```python
+from pipeline import UpdatePipeline
+
+UpdatePipeline.from_config().run(update=True)  # same as musiclib.py --update
+```
+
+Delegates to `functions.main` with `config.database_name`.
 
 ---
 
@@ -251,11 +289,11 @@ GUI playlist export constructs a client with a spotipy access token.
 
 Still hold most pipeline SQL/HTTP details:
 
-- `functions.py` — orchestration (`main`, `update_databases`, `first_time_functions`, …)
+- `functions.py` — orchestration (`main`, `update_databases`, `first_time_functions`, …); called via `UpdatePipeline`
 - `db_functions.py` — SQL helpers
 - `lastfm_functions.py`, `spotify_functions.py`, `musicbrainz_functions.py`, `rym_functions.py`
 
-Prefer clients for new call sites; prefer `get_config()` / `Database` for settings and connections.
+Prefer `LibraryStore` / clients / `UpdatePipeline` for new call sites; prefer `get_config()` / `Database` for settings and connections.
 
 ---
 
