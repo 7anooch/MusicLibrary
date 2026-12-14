@@ -179,8 +179,9 @@ Album sources write separate columns (`genre_rym`, `genre_musicbrainz`, `genre_d
 - `create_genre_provider(...)` — RYM provider (ScraperAPI → rymscraper → null)
 - `create_album_genre_provider(source, ...)` — provider for one album source key
 - `fill_album_genres(conn, source, ...)` — empty-only fill for one album column
-- `fill_spotify_artist_genres(conn, access_token)` — empty-only `artists.genre_spotify`
-- `update_configured_genres(conn, config, ...)` — runs `keys.json` `genres.fetch_albums` then Spotify artist fill
+- `fill_genres_interleaved(conn, sources, ...)` — round-robin empty-only fills across MB/Discogs/Last.fm (+ optional Spotify artists)
+- `fill_spotify_artist_genres(conn, access_token)` — empty-only `artists.genre_spotify` (used when interleave is off)
+- `update_configured_genres(conn, config, ...)` — interleaved API fills by default (`genres.interleave`), then sequential RYM
 
 ```python
 from musiclibrary.genres import create_genre_provider, create_album_genre_provider
@@ -222,6 +223,12 @@ Plain dataclasses. Use `Album.from_row(row, columns)`, `to_dict()`, and `Album.d
 | Method | Description |
 |--------|-------------|
 | `distinct_genres(source="rym")` | Sorted unique genres for a source (`rym` / `musicbrainz` / `discogs` / `lastfm` / `spotify`) |
+| `ensure_genre_graph(source)` / `load_genre_graph(source)` | Library-inferred genre DAG (`GenreGraph`) |
+| `genre_presence(source, AlbumFilter)` | Genre tokens present under non-genre filters (for greying the tree) |
+| `albums_for_genres(source, names, limit=…)` | Capped album list for genre tokens |
+| `expand_related_genres(source, names)` | Union of names + 1-hop related (uses `Config.genre_related_min_weight`) |
+| `suggest_related_genres(source, selected, limit=…)` | Top related genres not already selected |
+| `jaccard_similar_albums(source, seed_albums, …)` | Genre-token Jaccard neighbors of a seed set |
 | `list_albums(AlbumFilter)` | Filtered album list as `Album` models; `AlbumFilter.genre_source` selects column or Spotify artist join |
 | `get_album(id)` / `list_artists()` / `tracks_for_album(...)` | Point reads |
 | `counts()` | Table row counts |
@@ -238,6 +245,35 @@ albums = store.list_albums(
 print(albums[0].display_tuple() if albums else "none")
 store.close()
 ```
+
+### Genre graph ([`musiclibrary/genre_graph.py`](../musiclibrary/genre_graph.py))
+
+End-to-end guide: [GENRE_GRAPH.md](GENRE_GRAPH.md).
+
+**`GenreGraph` methods**
+
+| Method | Description |
+|--------|-------------|
+| `roots()` / `descendants(name)` | Hierarchy navigation |
+| `neighbors(name, include_related=True)` | 1-hop parents/children (+ related) |
+| `related_weighted(name, min_weight=0)` | Related neighbors sorted by weight |
+| `expand_related(names, min_weight=5)` | Seed set ∪ 1-hop related |
+| `hierarchy_edges()` / `related_edges(min_weight=…)` | Edge lists for viz |
+
+**Persistence / overrides**
+
+- `rebuild_genre_graph(conn, source)` / `rebuild_from_config(source)` — infer hierarchy + related, apply overrides, persist + JSON export
+- `add_parent_edge` / `remove_parent_edge` / `reparent` / `mark_as_root` — user overrides
+- CLI: `python musiclib.py --rebuild-genre-graph --source rym`
+- Config: `genres.related_min_weight` → `Config.genre_related_min_weight` (default 5)
+
+**GUI classes**
+
+| Class | Module | Role |
+|-------|--------|------|
+| `GenreTreeWidget` | `gui/genre_tree.py` | Multi-select DAG (click branch / Ctrl-toggle); context menu related/descendants |
+| `GenreGraphEditor` | `gui/genre_graph_editor.py` | Manual hierarchy overrides |
+| `GenreNetworkDialog` | `gui/genre_network_view.py` | Phase B playground; Apply as filter |
 
 ### `UpdatePipeline` ([`musiclibrary/pipeline.py`](../musiclibrary/pipeline.py))
 

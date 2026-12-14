@@ -7,6 +7,7 @@ __pycache__/
 agent_log/
 cache/
 logs/
+data/genre_graph_*.json
 album_data.csv
 artist_data.csv
 album_data_20230909.csv

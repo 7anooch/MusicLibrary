@@ -5,11 +5,18 @@ from __future__ import annotations
 
 import datetime
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Sequence
+from typing import Any, Iterable, List, Optional, Sequence, Set, Tuple
 
 from musiclibrary.config import Config, get_config
 from musiclibrary.database import Database
 from musiclibrary.db.core import ensure_genre_columns
+from musiclibrary.genre_graph import (
+    GenreGraph,
+    ensure_genre_graph_tables,
+    graph_has_hierarchy,
+    load_genre_graph,
+    rebuild_genre_graph,
+)
 from musiclibrary.models import Album, Artist, Track, albums_from_rows
 
 # Album genre columns keyed by GUI/source id. Spotify is artist-level (special).
@@ -75,7 +82,9 @@ class LibraryStore:
     def _ensure_genre_schema(self) -> None:
         if self._genre_schema_ready:
             return
-        ensure_genre_columns(self.db.connect())
+        conn = self.db.connect()
+        ensure_genre_columns(conn)
+        ensure_genre_graph_tables(conn)
         self._genre_schema_ready = True
 
     def close(self) -> None:
@@ -147,6 +156,265 @@ class LibraryStore:
                 if part:
                     genres.add(part)
         return sorted(genres)
+
+    def ensure_genre_graph(self, source: str = "rym", *, rebuild: bool = False) -> GenreGraph:
+        """Load hierarchy for ``source``, rebuilding if missing or requested."""
+        self._ensure_genre_schema()
+        source = self._normalize_genre_source(source)
+        conn = self.db.connect()
+        if rebuild or not graph_has_hierarchy(conn, source):
+            return rebuild_genre_graph(conn, source)
+        return load_genre_graph(conn, source)
+
+    def load_genre_graph(self, source: str = "rym") -> GenreGraph:
+        self._ensure_genre_schema()
+        return load_genre_graph(
+            self.db.connect(), self._normalize_genre_source(source)
+        )
+
+    def _non_genre_filter_sql(
+        self, album_filter: AlbumFilter
+    ) -> Tuple[str, List[Any]]:
+        """WHERE clause for filters excluding genre selection."""
+        conditions: List[str] = []
+        params: List[Any] = []
+
+        if album_filter.lower_year and album_filter.upper_year:
+            conditions.append("release_year BETWEEN ? AND ?")
+            params.extend([album_filter.lower_year, album_filter.upper_year])
+        elif album_filter.lower_year:
+            conditions.append("release_year >= ?")
+            params.append(album_filter.lower_year)
+        elif album_filter.upper_year:
+            conditions.append("release_year <= ?")
+            params.append(album_filter.upper_year)
+
+        if album_filter.lower_scrobbles and album_filter.upper_scrobbles:
+            conditions.append("scrobble_count BETWEEN ? AND ?")
+            params.extend([album_filter.lower_scrobbles, album_filter.upper_scrobbles])
+        elif album_filter.lower_scrobbles:
+            conditions.append("scrobble_count >= ?")
+            params.append(album_filter.lower_scrobbles)
+        elif album_filter.upper_scrobbles:
+            conditions.append("scrobble_count <= ?")
+            params.append(album_filter.upper_scrobbles)
+
+        if album_filter.saved_only:
+            conditions.append("saved = 'saved'")
+        elif album_filter.exclude_saved:
+            conditions.append("saved IS NULL")
+
+        last_heard = album_filter.last_heard or "Anytime"
+        if last_heard != "Anytime":
+            delta_days = {
+                "Past week": 7,
+                "Past month": 30,
+                "Past 3 months": 90,
+                "Past 6 months": 180,
+                "Past year": 365,
+                "Years": 1825,
+                "Half a decade or more": 1825,
+            }.get(last_heard)
+            if delta_days is not None:
+                ts = int(
+                    (datetime.datetime.now() - datetime.timedelta(days=delta_days)).timestamp()
+                )
+                conditions.append("last_played >= ?")
+                params.append(ts)
+
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        return where, params
+
+    def genre_presence(
+        self,
+        source: str = "rym",
+        album_filter: Optional[AlbumFilter] = None,
+    ) -> set:
+        """
+        Genre tokens present under ``album_filter`` ignoring genre multi-select.
+
+        Used to grey out tree items that would match zero albums.
+        """
+        self._ensure_genre_schema()
+        source = self._normalize_genre_source(source)
+        album_filter = album_filter or AlbumFilter(genre_source=source)
+        # Ignore genre selection for presence
+        base = AlbumFilter(
+            genre_source=source,
+            lower_year=album_filter.lower_year,
+            upper_year=album_filter.upper_year,
+            lower_scrobbles=album_filter.lower_scrobbles,
+            upper_scrobbles=album_filter.upper_scrobbles,
+            saved_only=album_filter.saved_only,
+            exclude_saved=album_filter.exclude_saved,
+            last_heard=album_filter.last_heard,
+        )
+        where, params = self._non_genre_filter_sql(base)
+        present = set()
+
+        if source == "spotify":
+            # Albums whose artists still have spotify genres under album filters.
+            sql = (
+                "SELECT DISTINCT a.genre_spotify FROM artists a "
+                "WHERE a.genre_spotify IS NOT NULL AND a.genre_spotify != '' "
+                "AND a.artist_name IN (SELECT artist_name FROM albums" + where + ")"
+            )
+            rows = self.db.execute(sql, tuple(params)).fetchall()
+        else:
+            if not self.table_exists("albums"):
+                return set()
+            col = self._genre_column_for_source(source)
+            sql = f"SELECT {col} FROM albums" + where
+            rows = self.db.execute(sql, tuple(params)).fetchall()
+
+        for (cell,) in rows:
+            if not cell:
+                continue
+            for part in cell.split(","):
+                part = part.strip()
+                if part:
+                    present.add(part)
+        return present
+
+    def albums_for_genres(
+        self,
+        source: str,
+        genres: Sequence[str],
+        *,
+        limit: int = 100,
+        operator: str = "OR",
+    ) -> List[Album]:
+        """Albums matching any/all of ``genres`` for ``source`` (capped)."""
+        names = [g for g in genres if g]
+        if not names:
+            return []
+        return self.list_albums(
+            AlbumFilter(
+                genres=names,
+                genre_operator=operator,
+                genre_source=self._normalize_genre_source(source),
+            )
+        )[: max(0, int(limit))]
+
+    def expand_related_genres(
+        self,
+        source: str,
+        names: Iterable[str],
+        *,
+        min_weight: Optional[float] = None,
+    ) -> Set[str]:
+        graph = self.ensure_genre_graph(source)
+        weight = (
+            self.config.genre_related_min_weight
+            if min_weight is None
+            else float(min_weight)
+        )
+        return graph.expand_related(names, min_weight=weight)
+
+    def suggest_related_genres(
+        self,
+        source: str,
+        selected: Sequence[str],
+        *,
+        limit: int = 12,
+        min_weight: Optional[float] = None,
+    ) -> List[Tuple[str, float]]:
+        """Top related genres not already in ``selected``."""
+        graph = self.ensure_genre_graph(source)
+        weight = (
+            self.config.genre_related_min_weight
+            if min_weight is None
+            else float(min_weight)
+        )
+        selected_set = {s for s in selected if s}
+        scores: dict = {}
+        for name in selected_set:
+            for other, w in graph.related_weighted(name, min_weight=weight):
+                if other in selected_set:
+                    continue
+                scores[other] = max(scores.get(other, 0.0), w)
+        ranked = sorted(scores.items(), key=lambda t: (-t[1], t[0]))
+        return ranked[: max(0, int(limit))]
+
+    def jaccard_similar_albums(
+        self,
+        source: str,
+        seed_albums: Sequence[Album],
+        *,
+        exclude_ids: Optional[Set[Any]] = None,
+        limit: int = 50,
+        min_score: float = 0.15,
+    ) -> List[Tuple[Album, float]]:
+        """
+        Albums whose genre-token sets overlap the union of ``seed_albums`` genres
+        (Jaccard similarity).
+        """
+        self._ensure_genre_schema()
+        source = self._normalize_genre_source(source)
+        exclude = set(exclude_ids or ())
+        seed_tokens: Set[str] = set()
+        for album in seed_albums:
+            if source == "spotify":
+                continue
+            cell = album.genres_for_source(source) if hasattr(album, "genres_for_source") else None
+            if not cell:
+                cell = album.genre
+            if cell:
+                seed_tokens.update(p.strip() for p in cell.split(",") if p.strip())
+
+        if source == "spotify":
+            # Use artist spotify genres for seed artists
+            for album in seed_albums:
+                row = self.db.execute(
+                    "SELECT genre_spotify FROM artists WHERE artist_name = ?",
+                    (album.artist_name,),
+                ).fetchone()
+                if row and row[0]:
+                    seed_tokens.update(
+                        p.strip() for p in row[0].split(",") if p.strip()
+                    )
+
+        if not seed_tokens:
+            return []
+
+        # Scope candidates to albums sharing any seed genre token.
+        candidates = self.list_albums(
+            AlbumFilter(
+                genres=sorted(seed_tokens),
+                genre_operator="OR",
+                genre_source=source,
+            )
+        )
+        scored: List[Tuple[Album, float]] = []
+        for album in candidates:
+            if album.album_id in exclude:
+                continue
+            if source == "spotify":
+                row = self.db.execute(
+                    "SELECT genre_spotify FROM artists WHERE artist_name = ?",
+                    (album.artist_name,),
+                ).fetchone()
+                tokens = set()
+                if row and row[0]:
+                    tokens = {p.strip() for p in row[0].split(",") if p.strip()}
+            else:
+                cell = album.genres_for_source(source) if hasattr(album, "genres_for_source") else None
+                if not cell:
+                    cell = album.genre
+                tokens = (
+                    {p.strip() for p in cell.split(",") if p.strip()} if cell else set()
+                )
+            if not tokens:
+                continue
+            inter = len(seed_tokens & tokens)
+            if inter == 0:
+                continue
+            union = len(seed_tokens | tokens)
+            score = inter / union if union else 0.0
+            if score >= min_score:
+                scored.append((album, score))
+        scored.sort(key=lambda t: (-t[1], t[0].artist_name, t[0].album_name))
+        return scored[: max(0, int(limit))]
 
     def get_album(self, album_id: int) -> Optional[Album]:
         self._ensure_genre_schema()

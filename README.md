@@ -1,6 +1,6 @@
 # Music Library
 
-Local library built from Last.fm (and optionally Spotify), with genres from RateYourMusic when available, and a PyQt UI to **filter by genre**.
+Local library built from Last.fm (and optionally Spotify), with multi-source genres and a PyQt UI to **filter by genre** (hierarchy tree, network explorer, related expansion — see [Genre graph](docs/GENRE_GRAPH.md)).
 
 ![image](https://github.com/7anooch/MusicLibrary/assets/129010989/4306824f-9e66-4c95-a706-8cee3ccfd5b0)
 
@@ -9,6 +9,7 @@ Local library built from Last.fm (and optionally Spotify), with genres from Rate
 | Doc | Audience |
 |-----|----------|
 | **[Quickstart](docs/QUICKSTART.md)** | Install, keys, run GUI / updates |
+| **[Genre graph](docs/GENRE_GRAPH.md)** | Genre DAG, tree, network playground, related filters |
 | **[Architecture](docs/ARCHITECTURE.md)** | Package layout and runtime flow |
 | **[API reference](docs/API.md)** | `Config`, `Database`, clients, store, pipeline |
 | **[Parity checklist](docs/PARITY.md)** | Smoke tests vs baseline |
@@ -45,6 +46,7 @@ musiclibrary/
   models.py             # Album / Artist / Track
   library.py            # LibraryStore + AlbumFilter
   genres.py             # GenreProvider
+  genre_graph.py        # Library-inferred genre DAG
   pipeline.py           # UpdatePipeline
   update.py             # update orchestration
   db/                   # SQL helpers (core, albums, artists, cleanup, text, import_csv)
@@ -54,6 +56,9 @@ musiclibrary/
   rym.py                # RYM genre update loop
   gui/
     app.py              # MusicLibraryApp
+    genre_tree.py       # Checkable genre DAG
+    genre_graph_editor.py
+    genre_network_view.py
     db_handler.py       # GUI DB shim
 docs/
 ```

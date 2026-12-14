@@ -18,6 +18,8 @@ Current structure after the OOP refactor and **structure cleanup** (`musiclibrar
 | [`musiclibrary/models.py`](../musiclibrary/models.py) | `Album` / `Artist` / `Track` |
 | [`musiclibrary/library.py`](../musiclibrary/library.py) | `LibraryStore` / `AlbumFilter` |
 | [`musiclibrary/genres.py`](../musiclibrary/genres.py) | `GenreProvider` factory |
+| [`musiclibrary/genre_graph.py`](../musiclibrary/genre_graph.py) | Library-inferred genre DAG + overrides |
+
 | [`musiclibrary/pipeline.py`](../musiclibrary/pipeline.py) | `UpdatePipeline` |
 | [`musiclibrary/update.py`](../musiclibrary/update.py) | Update orchestration |
 | [`musiclibrary/db/`](../musiclibrary/db/) | SQL helpers package (`core`, `albums`, `artists`, `cleanup`, `text`, `import_csv`) |
@@ -85,7 +87,30 @@ flowchart TD
 
 ### GUI
 
-`main.py` injects `Config`, `DatabaseHandler`, and `LibraryStore` into `MusicLibraryApp`. Filters use `AlbumFilter` / `list_albums` / `display_tuple`, with a **genre source** combobox (RYM / MusicBrainz / Discogs / Last.fm / Spotify artist). Playlist export uses `SpotifyClient`.
+`main.py` injects `Config`, `DatabaseHandler`, and `LibraryStore` into `MusicLibraryApp`. Filters use `AlbumFilter` / `list_albums` / `display_tuple`, with a **genre source** combobox and a **multi-select genre tree** from the inferred DAG (Edit hierarchy…, Explore genre network…, Include related / suggestions / More like these…). Playlist export uses `SpotifyClient`.
+
+### Genre graph flow
+
+```mermaid
+flowchart LR
+  albums[Album / artist genre columns]
+  infer[infer GenreGraph]
+  store[(genre_nodes / genre_edges)]
+  tree[GenreTreeWidget]
+  editor[GenreGraphEditor]
+  network[GenreNetworkDialog]
+  filter[AlbumFilter]
+
+  albums --> infer --> store
+  store --> tree
+  store --> editor
+  store --> network
+  tree --> filter
+  network -->|"Apply as filter"| tree
+  editor -->|"overrides + rebuild"| store
+```
+
+See [GENRE_GRAPH.md](GENRE_GRAPH.md) for Phases A–C detail.
 
 ## Design rules
 
@@ -95,6 +120,7 @@ flowchart TD
 
 ## Related docs
 
+- [Genre graph](GENRE_GRAPH.md)
 - [Quickstart](QUICKSTART.md)
 - [API reference](API.md)
 - [Parity checklist](PARITY.md)

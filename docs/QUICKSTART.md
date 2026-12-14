@@ -74,7 +74,25 @@ python musiclib.py --import_csv
 
 First-time and incremental updates can take a long time (Last.fm history, Spotify saved albums, MusicBrainz, optional RYM). The pipeline resumes via `executed_functions` / `setup_functions` tables.
 
-Genres are **multi-source**. Album columns: `genre_rym` (preferred; legacy `genre` mirrors it), `genre_musicbrainz`, `genre_discogs`, `genre_lastfm`. Spotify genres are **artist-level** (`artists.genre_spotify`) and are not copied onto albums. Configure fetch order in `keys.json` under `"genres"`. Providers live in `musiclibrary.genres`; failures never stop the rest of the update. In the GUI, switch **Genre source** to filter/view by one taxonomy at a time (Spotify mode filters albums via their artist’s Spotify genres).
+Genres are **multi-source**. Album columns: `genre_rym` (preferred; legacy `genre` mirrors it), `genre_musicbrainz`, `genre_discogs`, `genre_lastfm`. Spotify genres are **artist-level** (`artists.genre_spotify`) and are not copied onto albums. Configure fetch order in `keys.json` under `"genres"`. With `"interleave": true` (default), MusicBrainz / Discogs / Last.fm (/ Spotify artists) round-robin so one API’s cooldown is used for another’s requests; RYM still runs as its own sequential pass. `"verbose": true` (default for now) prints each success/miss; set `"verbose": false` for quieter progress-only logs. Providers live in `musiclibrary.genres`; failures never stop the rest of the update. In the GUI, switch **Genre source** to filter/view by one taxonomy at a time (Spotify mode filters albums via their artist’s Spotify genres).
+
+### Genre hierarchy & network
+
+Full guide: **[GENRE_GRAPH.md](GENRE_GRAPH.md)** (inference, tree, network playground, related filters).
+
+The genre panel is a **collapsible tree** inferred from your library (name containment + synthetic umbrellas; related co-occurrence edges stored separately), in SQLite (`genre_nodes` / `genre_edges`) with optional JSON under `data/genre_graph_<source>.json`. Click a parent to select the branch; Ctrl/Cmd-click toggles a single genre. Empty genres under non-genre filters are greyed out.
+
+```bash
+python musiclib.py --rebuild-genre-graph --source rym
+```
+
+In the GUI:
+
+- **Edit hierarchy…** — add/remove/reparent; overrides survive rebuilds
+- **Explore genre network…** — interactive genre / scoped album–genre view; **Apply as filter**
+- **Include related** — expand checked genres by related edges when querying (`genres.related_min_weight`, default 5)
+- Tree context menu: Select related / Select descendants / Clear related-only
+- Suggestions strip + **More like these…** (Jaccard genre overlap after Run Query)
 
 CLI updates run through `UpdatePipeline` (`musiclibrary.pipeline`), which still delegates to the existing `functions.main` behavior.
 
@@ -96,6 +114,7 @@ python export_csv.py
 
 ## More documentation
 
+- [Genre graph](GENRE_GRAPH.md) — DAG inference, tree, network playground, related filters (Phases A–C)
 - [Architecture](ARCHITECTURE.md) — how the project is structured and how pieces interact
 - [API reference](API.md) — `Config`, `Database`, store, pipeline, clients
 - [Parity checklist](PARITY.md) — feature-parity smoke list

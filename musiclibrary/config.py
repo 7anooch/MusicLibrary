@@ -57,6 +57,11 @@ class Config:
         default_factory=lambda: ["musicbrainz", "discogs", "lastfm", "rym"]
     )
     genre_fetch_artist_spotify: bool = True
+    genre_interleave: bool = True
+    # Per-item genre fetch logging (useful while testing; set false for quieter runs).
+    genre_verbose: bool = True
+    # Min co-occurrence weight when expanding "include related" filters.
+    genre_related_min_weight: float = 5.0
 
     @classmethod
     def load(cls, path: Optional[PathLike] = None) -> "Config":
@@ -100,6 +105,13 @@ class Config:
         fetch_artist_spotify = genres.get("fetch_artist_spotify", True)
         if isinstance(fetch_artist_spotify, str):
             fetch_artist_spotify = fetch_artist_spotify.lower() in ("yes", "true", "1")
+        interleave = genres.get("interleave", True)
+        if isinstance(interleave, str):
+            interleave = interleave.lower() in ("yes", "true", "1")
+        verbose = genres.get("verbose", True)
+        if isinstance(verbose, str):
+            verbose = verbose.lower() in ("yes", "true", "1")
+        related_min_weight = float(genres.get("related_min_weight", 5))
 
         return cls(
             path=keys_path.resolve(),
@@ -120,6 +132,9 @@ class Config:
             genre_album_sources=list(album_sources),
             genre_fetch_albums=list(fetch_albums),
             genre_fetch_artist_spotify=bool(fetch_artist_spotify),
+            genre_interleave=bool(interleave),
+            genre_verbose=bool(verbose),
+            genre_related_min_weight=related_min_weight,
         )
 
     def section(self, name: str) -> Dict[str, Any]:

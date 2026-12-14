@@ -605,10 +605,25 @@ def get_album_info(spotify_access_token, spotify_album_id):
 
 # NOT USED CURRENTLY
 def url_to_uri(spotify_url):
-	""" Converts Spotify URL to Spotify URI"""
+	"""Converts Spotify open.spotify.com URL to a spotify: URI (desktop app)."""
 	if spotify_url is None:
 		return None
-	return spotify_url.replace("https://open.spotify.com/album/", "spotify:album:")
+	text = str(spotify_url).strip()
+	if text.startswith("spotify:"):
+		return text.split("?")[0].split("#")[0]
+	for prefix in (
+		"https://open.spotify.com/album/",
+		"http://open.spotify.com/album/",
+		"https://open.spotify.com/intl-en/album/",
+		"http://open.spotify.com/intl-en/album/",
+	):
+		if text.startswith(prefix):
+			album_id = text[len(prefix):].split("?")[0].split("#")[0].split("/")[0]
+			return f"spotify:album:{album_id}" if album_id else None
+	if "/album/" in text:
+		album_id = text.split("/album/")[-1].split("?")[0].split("#")[0].split("/")[0]
+		return f"spotify:album:{album_id}" if album_id else None
+	return None
 
 def save_recent_saved_albums(conn, token, last_update):
 	""" Saves recently saved albums from the Spotify API to the intermediate_results table."""
