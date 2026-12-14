@@ -67,6 +67,14 @@ def ensure_genre_columns(conn) -> None:
 
     conn.commit()
 
+
+def ensure_album_alias_tables(conn) -> None:
+    """Idempotent ``album_aliases`` schema (delegates to album_identity)."""
+    from musiclibrary.album_identity import ensure_album_alias_tables as _ensure
+
+    _ensure(conn)
+
+
 # Counts the number of entries in the specified SQLite3 table
 def count_entries_in_table(table_name):
     conn = sqlite3.connect('MusicLibrary.db')

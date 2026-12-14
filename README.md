@@ -10,6 +10,7 @@ Local library built from Last.fm (and optionally Spotify), with multi-source gen
 |-----|----------|
 | **[Quickstart](docs/QUICKSTART.md)** | Install, keys, run GUI / updates |
 | **[Genre graph](docs/GENRE_GRAPH.md)** | Genre DAG, tree, network playground, related filters |
+| **[Album aliases](docs/ALBUM_ALIASES.md)** | Canonical albums, variants, backfill |
 | **[Architecture](docs/ARCHITECTURE.md)** | Package layout and runtime flow |
 | **[API reference](docs/API.md)** | `Config`, `Database`, clients, store, pipeline |
 | **[Parity checklist](docs/PARITY.md)** | Smoke tests vs baseline |
@@ -47,6 +48,7 @@ musiclibrary/
   library.py            # LibraryStore + AlbumFilter
   genres.py             # GenreProvider
   genre_graph.py        # Library-inferred genre DAG
+  album_identity.py     # Canonical album + aliases
   pipeline.py           # UpdatePipeline
   update.py             # update orchestration
   db/                   # SQL helpers (core, albums, artists, cleanup, text, import_csv)

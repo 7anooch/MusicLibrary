@@ -1,6 +1,7 @@
 """CLI entry point for database setup and updates."""
 import argparse
 
+from musiclibrary.album_identity import rebuild_album_aliases_from_config
 from musiclibrary.config import get_config
 from musiclibrary.genre_graph import GENRE_SOURCES, rebuild_from_config
 from musiclibrary.library import LibraryStore
@@ -23,12 +24,21 @@ def main():
         choices=list(GENRE_SOURCES),
         help="genre source for --rebuild-genre-graph (default: rym)",
     )
+    parser.add_argument(
+        "--backfill-album-aliases",
+        action="store_true",
+        help="seed album_aliases and merge edition-title variants into canonical albums",
+    )
     args = parser.parse_args()
 
     config = get_config()
 
     if args.rebuild_genre_graph:
         rebuild_from_config(args.source, config)
+        return
+
+    if args.backfill_album_aliases:
+        rebuild_album_aliases_from_config(config)
         return
 
     UpdatePipeline.from_config(config).run(

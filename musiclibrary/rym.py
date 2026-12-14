@@ -176,11 +176,14 @@ def generate_rym_url(conn, artist, album_title, release_type, album_id, num_trac
 	formatted_release_type = release_type_mapping.get(release_type.lower() if release_type else None, "album")
 
 	# First attempt with dashes
-	formatted_album_dashes = clean_for_rym_url(format_name(remove_special_editions(album_title), replace_char="-"))
+	from musiclibrary.album_identity import propose_canonical_title
+
+	plain_title = propose_canonical_title(album_title) or album_title
+	formatted_album_dashes = clean_for_rym_url(format_name(plain_title, replace_char="-"))
 	rym_url_dashes = f"https://rateyourmusic.com/release/{formatted_release_type}/{formatted_artist}/{formatted_album_dashes}/"
 
 	# Second attempt with underscores
-	formatted_album_underscores = clean_for_rym_url(format_name(remove_special_editions(album_title), replace_char="_"))
+	formatted_album_underscores = clean_for_rym_url(format_name(plain_title, replace_char="_"))
 	rym_url_underscores = f"https://rateyourmusic.com/release/{formatted_release_type}/{formatted_artist}/{formatted_album_underscores}/"
 
 	return rym_url_dashes, rym_url_underscores
@@ -236,17 +239,3 @@ def save_skipped_albums_list(skipped_albums_file, skipped_albums):
 			f.write(f"{artist_name} - {album_name}\n")
 
 
-
-def remove_special_editions(album_name):
-	if album_name is None:
-		return ""
-
-	words = ['edition', 'anniversary', 'bonus', 'reissue', 'issue', 'deluxe', 'remaster', 'remastered', 'version']
-	joined = '|'.join(words)
-	pattern = (
-		r'(\[.*(' + joined + r').*\]|\(.*(' + joined + r').*\)|\{.*('
-		+ joined + r').*\})'
-	)
-	modified_album_name = re.sub(pattern, '', album_name, flags=re.IGNORECASE)
-
-	return modified_album_name.strip()

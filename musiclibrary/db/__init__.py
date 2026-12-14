@@ -1,9 +1,6 @@
 """SQLite domain helpers (package split from former db.py)."""
 from musiclibrary.db.albums import (
     append_and_update_albums,
-    clean_album_names,
-    clean_new_album_names,
-    clean_saved_album_names,
     create_and_populate_albums_table,
     create_saved_albums_table,
     insert_new_saved_albums,
@@ -57,6 +54,7 @@ from musiclibrary.db.core import (
     create_setup_functions_table,
     create_updates_table,
     drop_tables,
+    ensure_album_alias_tables,
     ensure_genre_columns,
     get_last_update_timestamp,
     select_all_from_table,
@@ -82,9 +80,6 @@ from musiclibrary.db.text import (
 
 __all__ = [
     "append_and_update_albums",
-    "clean_album_names",
-    "clean_new_album_names",
-    "clean_saved_album_names",
     "create_and_populate_albums_table",
     "create_saved_albums_table",
     "insert_new_saved_albums",
@@ -132,6 +127,7 @@ __all__ = [
     "create_setup_functions_table",
     "create_updates_table",
     "drop_tables",
+    "ensure_album_alias_tables",
     "ensure_genre_columns",
     "get_last_update_timestamp",
     "select_all_from_table",

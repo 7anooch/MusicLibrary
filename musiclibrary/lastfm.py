@@ -8,7 +8,6 @@ from pylast import PyLastError
 from rapidfuzz import fuzz, process
 from musiclibrary.paths import log_file
 from musiclibrary.config import Config, get_config
-from musiclibrary.db import remove_special_editions
 from typing import Any, Optional
 
 _cfg = get_config()
@@ -503,8 +502,11 @@ def fetch_missing_scrobbles(api_key, username, conn):
 
             if not scrobble_exists:
                 # Insert the scrobble into the playlists table
-                cursor.execute("INSERT INTO playlist (track_name, artist_name, album_name, timestamp) VALUES (?, ?, ?, ?)",
-                               (track_name, artist_name, remove_special_editions(album_name), timestamp))
+                cursor.execute(
+                    "INSERT INTO playlist (track_name, artist_name, album_name, timestamp) "
+                    "VALUES (?, ?, ?, ?)",
+                    (track_name, artist_name, album_name, timestamp),
+                )
                 conn.commit()
                 missing_scrobbles_count += 1
 

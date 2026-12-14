@@ -39,6 +39,8 @@ Feature parity target for the OOP refactor vs the stabilized `main` baseline (GU
 - [ ] RYM / other genre-provider failures are skipped; pipeline continues; empty source columns OK
 - [ ] Album genre columns fill empty-only; Spotify fills `artists.genre_spotify` only
 - [ ] `--reset` clears executed-function tracking when needed
+- [ ] `--backfill-album-aliases` seeds aliases; deluxe/remaster variants merge to one canonical title
+- [ ] New deluxe scrobble attaches to existing master without renaming `albums.album_name`
 
 ## Refactor seams (sanity)
 
@@ -47,7 +49,9 @@ python -c "from musiclibrary.config import get_config; print(get_config().databa
 python -c "from musiclibrary.library import LibraryStore; s=LibraryStore.from_config(); print(s.counts(), len(s.distinct_genres('rym'))); s.close()"
 python -c "from musiclibrary.pipeline import UpdatePipeline; print(UpdatePipeline.from_config())"
 python -c "from musiclibrary.genres import create_genre_provider, create_album_genre_provider; p=create_genre_provider(); print(p.name, p.available()); p.close(); q=create_album_genre_provider('lastfm'); print(q.name, q.available())"
+python -c "from musiclibrary.album_identity import propose_canonical_title; print(propose_canonical_title('Foo (Deluxe Edition)'))"
 python musiclib.py --rebuild-genre-graph --source rym
+python musiclib.py --backfill-album-aliases
 ```
 
 ## Out of scope for this cut

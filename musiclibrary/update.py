@@ -15,9 +15,6 @@ from musiclibrary.db import (
     append_and_update_albums,
     check_if_populated,
     check_if_table_exists,
-    clean_album_names,
-    clean_new_album_names,
-    clean_saved_album_names,
     create_new_albums_table,
     create_new_playlist_table,
     create_new_tracks_table,
@@ -26,9 +23,9 @@ from musiclibrary.db import (
     delete_unwanted_albums_again,
     delete_unwanted_albums_and_artists,
     drop_tables,
+    ensure_album_alias_tables,
     ensure_genre_columns,
     get_last_update_timestamp,
-    ignore_parentheses_and_brackets,
     insert_scrobbles_into_new_playlist,
     populate_albums_table,
     populate_new_albums_table,
@@ -126,7 +123,6 @@ referers = [
 # Main function that connects to the database, updates data, and closes the connection
 def main(update, import_csv, reset, db_name=db_name):
     conn = sqlite3.connect(db_name)
-    conn.create_function("IGNORE_PARENTHESIS_AND_BRACKETS", 2, ignore_parentheses_and_brackets)
 
     if reset:
         reset_executed_functions(conn)
@@ -342,7 +338,8 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
     if use_spotify:
         function_names = ["fetch_timestamp_lastfm", "fetch_timestamp_spotify", "spotify_access_token", "save_recent_saved_albums", "parse_and_insert_saved_albums",
                       "set_last_update_timestamp_spotify", "create_new_tracks_table", "create_new_playlist_table", "create_new_albums_table",
-                      "insert_scrobbles_into_new_playlist", "populate_new_tracks_table", "populate_new_albums_table", "clean_new_album_names",
+                      "insert_scrobbles_into_new_playlist", "populate_new_tracks_table", "populate_new_albums_table",
+                      "ensure_album_alias_tables",
                       "update_album_track_counts", "update_album_scrobble_counts", "set_last_update_timestamp_lastfm", "append_and_update_albums",
                       "update saved spotify albums", "update_albums_with_missing_ids", "update_last_played", "update new artist scrobbles",
                       "delete incomplete albums", "remove duplicate albums", "retrieve saved album and artist info", "update_artist_and_album_urls", 
@@ -352,7 +349,8 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
                       "update artist genres","update_albums_with_cover_arts", "update_artists_with_images", "drop_tables"]
     elif not use_spotify:
         function_names = ["fetch_timestamp_lastfm", "create_new_tracks_table", "create_new_playlist_table", "create_new_albums_table",
-                      "insert_scrobbles_into_new_playlist", "populate_new_tracks_table", "populate_new_albums_table", "clean_new_album_names",
+                      "insert_scrobbles_into_new_playlist", "populate_new_tracks_table", "populate_new_albums_table",
+                      "ensure_album_alias_tables",
                       "update_album_track_counts", "update_album_scrobble_counts", "set_last_update_timestamp_lastfm", "append_and_update_albums",
                       "update saved spotify albums", "update_albums_with_missing_ids", "update_last_played", "update new artist scrobbles",
                       "delete incomplete albums", "remove duplicate albums", "retrieve saved album and artist info", "update_artist_and_album_urls", 
@@ -423,6 +421,7 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
     reset_executed_functions_if_all_done(conn)
     print('----- starting update')
     execute_if_not_done("ensure_genre_columns", ensure_genre_columns, conn)
+    execute_if_not_done("ensure_album_alias_tables", ensure_album_alias_tables, conn)
     execute_if_not_done('fetch_timestamp_lastfm', get_last_update_timestamp, conn, "lastfm")
     lastfm_last_update = get_intermediate_result(conn, "lastfm_last_update")
 
@@ -458,7 +457,6 @@ def update_databases(conn, lastfm_username, lastfm_api_key):
 
     execute_if_not_done( "populate_new_tracks_table" , populate_new_tracks_table, conn)
     execute_if_not_done( "populate_new_albums_table" , populate_new_albums_table, conn)
-    execute_if_not_done( "clean_new_album_names", clean_new_album_names, conn)
     execute_if_not_done( "update_album_track_counts" , update_album_track_counts, conn)
     execute_if_not_done( "update_album_scrobble_counts", update_album_scrobble_counts, conn)
     
@@ -583,6 +581,7 @@ def setup_database(conn, db_name):
     ''')
 
     ensure_genre_columns(conn)
+    ensure_album_alias_tables(conn)
 
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS executed_functions (
@@ -697,7 +696,6 @@ def first_time_functions(conn):
     execute_if_not_done( "setup database", setup_database, conn, db_name)
     execute_if_not_done( "fetch scrobbles", fetch_and_save_scrobbles, conn, LASTFM_API_KEY, LASTFM_USER)
     execute_if_not_done( "add latest scrobble timestamp", add_latest_timestamp_to_updates, conn)
-    execute_if_not_done( "clean album names in playlist" , clean_album_names, conn)
     execute_if_not_done( "populate tracks table" , populate_tracks_table, conn)
     execute_if_not_done( "populate albums table", populate_albums_table, conn)
     execute_if_not_done( "update scrobble count", update_albums_table_scrobbles, conn)
@@ -706,7 +704,6 @@ def first_time_functions(conn):
         token = get_spotify_access_token(SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_REDIRECT_URI, SPOTIFY_SCOPE)
         execute_if_not_done( "save saved albums", save_spotify_saved_albums_to_db, conn, token)
         execute_if_not_done( "add spotify update timestamp", add_current_timestamp_to_updates, conn)
-        execute_if_not_done( "clean saved albums", clean_saved_album_names, conn)
         execute_if_not_done( "updated saved spotify albums", update_saved_spotify_albums, conn)
     execute_if_not_done( "delete incomplete albums", delete_incomplete_albums, conn)
     execute_if_not_done( "delete unwanted albums", delete_unwanted_albums_and_artists, conn)

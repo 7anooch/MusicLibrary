@@ -1,9 +1,12 @@
-"""Album table helpers: populate, merge, counts, cleaning."""
+"""Album table helpers: populate, merge, counts, identity resolve."""
 from __future__ import annotations
 
-import re
-
-from musiclibrary.db.text import ignore_parentheses_and_brackets, remove_special_editions
+from musiclibrary.album_identity import (
+    artist_key,
+    propose_title_key,
+    register_alias,
+    resolve_album,
+)
 
 # Prints saved album data in a user-friendly format
 def print_saved_albums(albums_data):
@@ -80,29 +83,45 @@ def modify_albums_table(conn):
 
     conn.commit()
 
+def _new_tracks_for_album(conn, artist_name: str, album_name: str):
+    """Tracks whose titles match exactly or share a proposed title key."""
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT album_name, scrobble_count FROM new_tracks WHERE artist_name = ?",
+        (artist_name,),
+    )
+    a_key = artist_key(artist_name)
+    p_key = propose_title_key(album_name)
+    matched = []
+    for t_album, scrobbles in cursor.fetchall():
+        if t_album == album_name or (
+            p_key and propose_title_key(t_album) == p_key and artist_key(artist_name) == a_key
+        ):
+            matched.append((t_album, scrobbles))
+    return matched
+
+
 # Update the scrobble count for each album in the new_albums table
 def update_album_scrobble_counts(conn):
     cursor = conn.cursor()
 
-    # Retrieve albums
-    cursor.execute("SELECT album_id, artist_name, album_name, num_tracks FROM new_albums")
+    cursor.execute(
+        "SELECT album_id, artist_name, album_name, num_tracks FROM new_albums"
+    )
     albums = cursor.fetchall()
 
     for album_id, artist_name, album_name, num_tracks in albums:
-        # Find the sum of scrobbles for each album, considering similar album names
-        cursor.execute('''SELECT SUM(scrobble_count)
-                          FROM new_tracks
-                          WHERE artist_name = ? AND
-                                (album_name = ? OR
-                                 album_name LIKE ? || ' (%)' OR
-                                 album_name LIKE ? || ' [%]')
-                       ''', (artist_name, album_name, album_name, album_name))
-
-        sum_scrobbles = cursor.fetchone()[0]
-
-        if num_tracks:
-            avg_scrobbles = int(sum_scrobbles / num_tracks)
-            cursor.execute("UPDATE new_albums SET scrobble_count = ? WHERE album_id = ?", (avg_scrobbles, album_id))
+        matched = _new_tracks_for_album(conn, artist_name, album_name)
+        sum_scrobbles = sum(
+            (s if isinstance(s, (int, float)) else 0) for _t, s in matched
+        )
+        track_n = num_tracks or len(matched)
+        if track_n:
+            avg_scrobbles = int(sum_scrobbles / track_n)
+            cursor.execute(
+                "UPDATE new_albums SET scrobble_count = ? WHERE album_id = ?",
+                (avg_scrobbles, album_id),
+            )
 
     conn.commit()
 
@@ -118,42 +137,26 @@ def update_album_artist_ids(conn):
     conn.commit()
 
 def update_saved_spotify_albums(conn):
+    """Mark albums as saved via alias resolve (no title rewriting)."""
     cursor = conn.cursor()
-
-    ALBUM_ID = 0
-    ALBUM_NAME = 1
-    ARTIST_NAME = 2
-
-    # Query all saved albums
-    cursor.execute("SELECT * FROM saved_albums")
+    cursor.execute("SELECT album_name, artist_name FROM saved_albums")
     saved_albums = cursor.fetchall()
 
-    # Query all albums
-    cursor.execute("SELECT * FROM albums")
-    existing_albums = cursor.fetchall()
-
-    for saved_album in saved_albums:
-        saved_album_name = saved_album[ALBUM_NAME]
-        saved_artist_name = saved_album[ARTIST_NAME]
-
-        # Check if the album already exists in the albums table
-        album = next((album for album in existing_albums 
-                      if ignore_parentheses_and_brackets(album[ALBUM_NAME], saved_album_name) 
-                      and album[ARTIST_NAME+1].lower() == saved_artist_name.lower()), None)
-
-        if album is None:
-            # Album does not exist in the albums table, so insert it
-            cursor.execute("""
-                INSERT INTO albums (album_name, artist_name, saved)
-                VALUES (?, ?, 'saved')
-            """, (saved_album_name, saved_artist_name))
-        else:
-            # Album exists in the albums table, so update it
-            cursor.execute("""
-                UPDATE albums 
-                SET saved = 'saved'
-                WHERE album_id = ?
-            """, (album[ALBUM_ID],))
+    for saved_album_name, saved_artist_name in saved_albums:
+        if not saved_album_name or not saved_artist_name:
+            continue
+        album_id = resolve_album(
+            conn,
+            saved_artist_name,
+            saved_album_name,
+            source="spotify",
+            create=True,
+        )
+        if album_id is not None:
+            cursor.execute(
+                "UPDATE albums SET saved = 'saved' WHERE album_id = ?",
+                (album_id,),
+            )
 
     conn.commit()
 
@@ -220,56 +223,94 @@ def insert_new_saved_albums(conn, new_saved_albums):
 def update_album_track_counts(conn):
     cursor = conn.cursor()
 
-    # Retrieve albums
     cursor.execute("SELECT album_id, artist_name, album_name FROM new_albums")
     albums = cursor.fetchall()
 
     for album_id, artist_name, album_name in albums:
-        # Count the number of tracks for each album, considering similar album names
-        cursor.execute('''SELECT COUNT(*)
-                          FROM new_tracks
-                          WHERE artist_name = ? AND
-                                (album_name = ? OR
-                                 album_name LIKE ? || ' (%)' OR
-                                 album_name LIKE ? || ' [%]')
-                       ''', (artist_name, album_name, album_name, album_name))
-
-        num_tracks = cursor.fetchone()[0]
-
+        matched = _new_tracks_for_album(conn, artist_name, album_name)
+        # Distinct track rows already aggregated in new_tracks
+        num_tracks = len(matched)
         if num_tracks:
-            cursor.execute("UPDATE new_albums SET num_tracks = ? WHERE album_id = ?", (num_tracks, album_id))
-            print(f"Updated track count for {artist_name} - {album_name}: {num_tracks}")
+            cursor.execute(
+                "UPDATE new_albums SET num_tracks = ? WHERE album_id = ?",
+                (num_tracks, album_id),
+            )
+            print(
+                f"Updated track count for {artist_name} - {album_name}: {num_tracks}"
+            )
 
     conn.commit()
 
-# Append new albums to the albums table or update their scrobble counts
-def append_and_update_albums(conn):
-    cursor = conn.cursor()
 
-    # Fetch albums from the new_albums table
-    cursor.execute("SELECT artist_name, album_name, scrobble_count, num_tracks, release_year, cover_art_url FROM new_albums")
+def append_and_update_albums(conn):
+    """Merge ``new_albums`` into ``albums`` via alias resolve (no title rewrite)."""
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT artist_name, album_name, scrobble_count, num_tracks, "
+        "release_year, cover_art_url FROM new_albums"
+    )
     new_albums = cursor.fetchall()
 
-    for artist_name, album_name, scrobble_count, num_tracks, release_year, cover_art_url in new_albums:
-        # Check if the album exists in the albums table
-        cursor.execute("SELECT album_id, scrobble_count FROM albums WHERE artist_name=? AND album_name=?", (artist_name, album_name))
-        existing_album = cursor.fetchone()
+    for (
+        artist_name,
+        album_name,
+        scrobble_count,
+        num_tracks,
+        release_year,
+        cover_art_url,
+    ) in new_albums:
+        if not artist_name or not album_name:
+            continue
 
-        if existing_album:
-            # If the album exists, add the scrobble_count value from the new_albums table
-            album_id, existing_scrobble_count = existing_album
-            if existing_scrobble_count != None:
-                updated_scrobble_count = existing_scrobble_count + scrobble_count
-            elif existing_scrobble_count == None:
-                updated_scrobble_count = scrobble_count
-            cursor.execute("UPDATE albums SET scrobble_count=? WHERE album_id=?", (updated_scrobble_count, album_id))
-            print(f"Updated scrobble_count for {artist_name} - {album_name}: {updated_scrobble_count}")
+        existing_id = resolve_album(
+            conn,
+            artist_name,
+            album_name,
+            source="lastfm",
+            create=False,
+        )
+        if existing_id is not None:
+            row = cursor.execute(
+                "SELECT scrobble_count, num_tracks FROM albums WHERE album_id=?",
+                (existing_id,),
+            ).fetchone()
+            existing_scrobble_count = row[0] if row else None
+            existing_num_tracks = row[1] if row else None
+            if existing_scrobble_count is not None and scrobble_count is not None:
+                updated = existing_scrobble_count + scrobble_count
+            else:
+                updated = scrobble_count if scrobble_count is not None else existing_scrobble_count
+            new_num = existing_num_tracks
+            if num_tracks and (
+                existing_num_tracks is None or num_tracks > existing_num_tracks
+            ):
+                new_num = num_tracks
+            cursor.execute(
+                "UPDATE albums SET scrobble_count=?, num_tracks=? WHERE album_id=?",
+                (updated, new_num, existing_id),
+            )
+            register_alias(
+                conn, existing_id, artist_name, album_name, source="lastfm"
+            )
+            print(
+                f"Updated scrobble_count for {artist_name} - {album_name}: {updated}"
+            )
         else:
-            # If the album doesn't exist, insert it into the albums table
-            cursor.execute('''INSERT INTO albums (artist_name, album_name, scrobble_count, num_tracks, release_year, cover_art_url)
-                              VALUES (?, ?, ?, ?, ?, ?)''',
-                           (artist_name, album_name, scrobble_count, num_tracks, release_year, cover_art_url))
-            print(f"Inserted {artist_name} - {album_name} into albums table")
+            album_id = resolve_album(
+                conn,
+                artist_name,
+                album_name,
+                source="lastfm",
+                create=True,
+                scrobble_count=scrobble_count,
+                num_tracks=num_tracks,
+                release_year=release_year,
+                cover_art_url=cover_art_url,
+            )
+            print(
+                f"Inserted {artist_name} - {album_name} into albums "
+                f"(id={album_id})"
+            )
 
     conn.commit()
 
@@ -300,83 +341,41 @@ def update_albums_with_missing_ids(conn):
 
     conn.commit()
 
-# Updates the last_played timestamp for each album in the albums table
 def update_last_played_for_albums(conn):
-    # Create a new cursor object
-    cursor = conn.cursor()
+    """Set last_played from playlist rows matching canonical title or aliases."""
+    from musiclibrary.album_identity import ensure_album_alias_tables
 
-    # Get all albums from the albums table
-    cursor.execute("SELECT artist_name, album_name FROM albums")
+    ensure_album_alias_tables(conn)
+    cursor = conn.cursor()
+    cursor.execute("SELECT album_id, artist_name, album_name FROM albums")
     albums = cursor.fetchall()
 
-    for artist_name, album_name in albums:
-        modified_album_name = remove_special_editions(album_name)
-        # Find the latest timestamp for the album in the playlists table
-        cursor.execute("""
-            SELECT MAX(timestamp) FROM playlist
-            WHERE artist_name = ? AND album_name = ?
-        """, (artist_name, modified_album_name))
-        last_played = cursor.fetchone()[0]
+    for album_id, artist_name, album_name in albums:
+        aliases = cursor.execute(
+            "SELECT alias_name FROM album_aliases WHERE album_id=?",
+            (album_id,),
+        ).fetchall()
+        names = {album_name}
+        names.update(a[0] for a in aliases if a[0])
+        last_played = None
+        for name in names:
+            row = cursor.execute(
+                """
+                SELECT MAX(timestamp) FROM playlist
+                WHERE artist_name = ? AND album_name = ?
+                """,
+                (artist_name, name),
+            ).fetchone()
+            ts = row[0] if row else None
+            if ts and (last_played is None or str(ts) > str(last_played)):
+                last_played = ts
+        cursor.execute(
+            "UPDATE albums SET last_played = ? WHERE album_id = ?",
+            (last_played, album_id),
+        )
 
-        # Update the last_played column for the album in the albums table
-        cursor.execute("""
-            UPDATE albums
-            SET last_played = ?
-            WHERE artist_name = ? AND album_name = ?
-        """, (last_played, artist_name, album_name))
-
-    # Commit the changes and close the cursor
-    conn.commit()
-    cursor.close()
-
-
-def clean_album_names(conn):
-    cursor = conn.cursor()
-
-    # Select all rows from the playlist
-    cursor.execute("SELECT id, album_name FROM playlist")
-    rows = cursor.fetchall()
-
-    # Define pattern to remove from album names
-    patterns = [
-        r'\(.*deluxe.*\)',
-        r'\(.*edition.*\)',
-        r'\(.*version.*\)',
-        r'\(.*remaster.*\)',
-        r'\(.*issue.*\)',
-    ]
-
-    # For each row, clean the album_name field and update the database
-    for row in rows:
-        new_album_name = row[1]
-        for pattern in patterns:
-            new_album_name = re.sub(pattern, '', new_album_name, flags=re.IGNORECASE)
-
-        # Update the row in the database with the cleaned album_name
-        cursor.execute("UPDATE playlist SET album_name = ? WHERE id = ?", (new_album_name.strip(), row[0]))
-
-    # Commit changes to the database
     conn.commit()
 
-def clean_new_album_names(conn):
-    # Create a new cursor object
-    cursor = conn.cursor()
-
-    # Fetch all the album names from the albums table
-    cursor.execute("SELECT album_id, album_name FROM new_albums")
-    albums = cursor.fetchall()
-
-    # Iterate through the albums and clean their names using remove_special_editions
-    for album in albums:
-        album_id = album[0]
-        original_album_name = album[1]
-        cleaned_album_name = remove_special_editions(original_album_name)
-
-        # Update the album name in the albums table
-        cursor.execute("UPDATE new_albums SET album_name=? WHERE album_id=?", (cleaned_album_name, album_id))
-
-    # Commit the changes to the database
-    conn.commit()
 
 def populate_tracks_table(conn):
     cursor = conn.cursor()
@@ -430,28 +429,6 @@ def update_albums_table_scrobbles(conn):
     ''')
 
     conn.commit()
-
-def clean_saved_album_names(conn):
-    # Create a new cursor object
-    cursor = conn.cursor()
-
-    # Fetch all the album names from the albums table
-    cursor.execute("SELECT album_id, album_name FROM saved_albums")
-    albums = cursor.fetchall()
-
-    # Iterate through the albums and clean their names using remove_special_editions
-    for album in albums:
-        album_id = album[0]
-        original_album_name = album[1]
-        cleaned_album_name = remove_special_editions(original_album_name)
-
-        # Update the album name in the albums table
-        cursor.execute("UPDATE saved_albums SET album_name=? WHERE album_id=?", (cleaned_album_name, album_id))
-
-    # Commit the changes to the database
-    conn.commit()
-
-    print("Album names cleaned.")
 
 # Updates album_id values in the 'albums' table to have sequential numbering
 def update_album_ids(conn):

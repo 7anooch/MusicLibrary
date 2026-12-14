@@ -70,7 +70,10 @@ python musiclib.py          # setup / scheduled-style update path
 python musiclib.py --update # force update
 python musiclib.py --reset  # reset executed-function tracking
 python musiclib.py --import_csv
+python musiclib.py --backfill-album-aliases  # seed aliases + merge edition variants
 ```
+
+Album titles are no longer rewritten in place for identity. Variants (e.g. deluxe/remaster) resolve to a **canonical** `albums` row via `album_aliases`. Run `--backfill-album-aliases` once on an existing DB after upgrading. Full guide: **[ALBUM_ALIASES.md](ALBUM_ALIASES.md)**.
 
 First-time and incremental updates can take a long time (Last.fm history, Spotify saved albums, MusicBrainz, optional RYM). The pipeline resumes via `executed_functions` / `setup_functions` tables.
 
@@ -115,6 +118,7 @@ python export_csv.py
 ## More documentation
 
 - [Genre graph](GENRE_GRAPH.md) — DAG inference, tree, network playground, related filters (Phases A–C)
+- [Album aliases](ALBUM_ALIASES.md) — canonical albums, variants, backfill vs rebuild
 - [Architecture](ARCHITECTURE.md) — how the project is structured and how pieces interact
 - [API reference](API.md) — `Config`, `Database`, store, pipeline, clients
 - [Parity checklist](PARITY.md) — feature-parity smoke list

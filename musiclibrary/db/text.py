@@ -99,20 +99,11 @@ def save_skipped_albums_list(skipped_albums_file, skipped_albums):
         for artist_name, album_name in skipped_albums:
             f.write(f"{artist_name} - {album_name}\n")
 
-# Removes special edition markers from an album name
 def remove_special_editions(album_name):
-    if album_name is None:
-        return ""
+    """Compat wrapper — prefer ``propose_canonical_title`` for new code."""
+    from musiclibrary.album_identity import propose_canonical_title
 
-    words = ['edition', 'anniversary', 'bonus', 'reissue', 'issue', 'deluxe', 'remaster', 'remastered', 'version']
-    joined = '|'.join(words)
-    pattern = (
-        r'(\[.*(' + joined + r').*\]|\(.*(' + joined + r').*\)|\{.*('
-        + joined + r').*\})'
-    )
-    modified_album_name = re.sub(pattern, '', album_name, flags=re.IGNORECASE)
-
-    return modified_album_name.strip()
+    return propose_canonical_title(album_name)
 
 def get_with_retry(url, headers, max_retries=3):
     retries = 0

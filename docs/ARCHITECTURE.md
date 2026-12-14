@@ -112,6 +112,12 @@ flowchart LR
 
 See [GENRE_GRAPH.md](GENRE_GRAPH.md) for Phases A–C detail.
 
+### Album aliases (canonical + variants)
+
+Scrobble / Spotify ingest resolves titles through [`musiclibrary/album_identity.py`](../musiclibrary/album_identity.py) into one `albums` row; observed strings live in `album_aliases`. Edition/remaster brackets are stripped only for **matching / proposing** a display title — not as destructive identity. `(Live)` / `(Disc N)` are not auto-merged. Backfill: `python musiclib.py --backfill-album-aliases`.
+
+Full guide: [ALBUM_ALIASES.md](ALBUM_ALIASES.md).
+
 ## Design rules
 
 - **Default to the simplest design that stays clear**
@@ -121,6 +127,7 @@ See [GENRE_GRAPH.md](GENRE_GRAPH.md) for Phases A–C detail.
 ## Related docs
 
 - [Genre graph](GENRE_GRAPH.md)
+- [Album aliases](ALBUM_ALIASES.md)
 - [Quickstart](QUICKSTART.md)
 - [API reference](API.md)
 - [Parity checklist](PARITY.md)

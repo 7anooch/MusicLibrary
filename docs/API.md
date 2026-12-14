@@ -218,6 +218,20 @@ Thin entry: `UpdatePipeline.from_config(...).run(...)`, then prints table counts
 
 Plain dataclasses. Use `Album.from_row(row, columns)`, `to_dict()`, and `Album.display_tuple()` for the legacy GUI grid shape `(artist_name, album_name, cover_art_url, spotify_url, spotify_uri)`.
 
+### Album identity ([`musiclibrary/album_identity.py`](../musiclibrary/album_identity.py))
+
+Canonical album + aliases (replaces destructive `clean_*_album_names`). End-to-end: [ALBUM_ALIASES.md](ALBUM_ALIASES.md).
+
+| Helper | Description |
+|--------|-------------|
+| `artist_key` / `alias_key` / `propose_canonical_title` / `propose_title_key` | Normalize / edition-strip for matching |
+| `ensure_album_alias_tables(conn)` | Idempotent `album_aliases` schema |
+| `register_alias` / `find_album_id_by_alias` / `resolve_album` | Lookup or create canonical row |
+| `backfill_album_aliases` / `rebuild_album_aliases_from_config` | Seed aliases + merge proposed-key groups |
+| CLI | `python musiclib.py --backfill-album-aliases` |
+
+Ingest: `append_and_update_albums` and `update_saved_spotify_albums` call `resolve_album`.
+
 ### `LibraryStore` / `AlbumFilter` ([`musiclibrary/library.py`](../musiclibrary/library.py))
 
 | Method | Description |
